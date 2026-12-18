@@ -1,0 +1,3547 @@
+<!DOCTYPE html>
+<!-- Made by build.js from the files in public/. Edit those, then run: npm run build -->
+<html lang="en" data-packed>
+<head>
+<meta charset="utf-8">
+<title>Frosted</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#080820">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Frosted">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+html, body {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #080820;
+  color: #fff;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#game {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  touch-action: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+#safe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+</style>
+</head>
+<body>
+<canvas id="game" role="img" aria-label="Frosted, a gingerbread house and cake decorating game"></canvas>
+<div id="safe" aria-hidden="true"></div>
+<noscript>Frosted needs JavaScript to run.</noscript>
+<script>
+'use strict';
+const M = {};
+// ===== audio.js
+M['audio.js'] = (() => {
+// Chiptune player. Everything is synthesized: two pulse waves, a triangle bass and noise drums
+// playing three traditional (public-domain) carols in a loop, or Happy Birthday for a cake with
+// candles (also public domain).
+const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const midi = (n) => SEMI[n[0]] + (n[1] === '#' ? 1 : 0) + (Number(n.at(-1)) + 1) * 12;
+const freq = (m) => 440 * 2 ** ((m - 69) / 12);
+
+// Melody: note:length in eighth notes. Chords: one per `per` eighths.
+const SONGS = [
+  { // Jingle Bells (J. Pierpont, 1857)
+    step: 0.15, beat: 2, bar: 8, per: 4,
+    notes: `E5:2 E5:2 E5:4 E5:2 E5:2 E5:4 E5:2 G5:2 C5:3 D5:1 E5:8 F5:2 F5:2 F5:3 F5:1 F5:2 E5:2 E5:2 E5:1 E5:1 E5:2 D5:2 D5:2 E5:2 D5:4 G5:4
+      E5:2 E5:2 E5:4 E5:2 E5:2 E5:4 E5:2 G5:2 C5:3 D5:1 E5:8 F5:2 F5:2 F5:3 F5:1 F5:2 E5:2 E5:2 E5:1 E5:1 G5:2 G5:2 F5:2 D5:2 C5:8`,
+    chords: 'C C C C C C C C F F C C D D G G C C C C C C C C F F C C G G C C',
+  },
+  { // Deck the Halls (Welsh traditional)
+    step: 0.16, beat: 2, bar: 8, per: 4,
+    notes: `G5:3 F5:1 E5:2 D5:2 C5:2 D5:2 E5:2 C5:2 D5:1 E5:1 F5:1 D5:1 E5:3 D5:1 C5:2 B4:2 C5:4
+      G5:3 F5:1 E5:2 D5:2 C5:2 D5:2 E5:2 C5:2 D5:1 E5:1 F5:1 D5:1 E5:3 D5:1 C5:2 B4:2 C5:4
+      D5:3 E5:1 F5:2 D5:2 E5:3 F5:1 G5:2 D5:2 E5:1 F#5:1 G5:2 A5:1 B5:1 C6:2 B5:2 A5:2 G5:4
+      G5:3 F5:1 E5:2 D5:2 C5:2 D5:2 E5:2 C5:2 A5:1 A5:1 A5:1 A5:1 G5:3 F5:1 E5:2 D5:2 C5:4`,
+    chords: 'C C C C G C G C C C C C G C G C G G C G C G D G C C C C F C G C',
+  },
+  { // We Wish You a Merry Christmas (English traditional)
+    step: 0.16, beat: 2, bar: 6, per: 6, pickup: 2,
+    notes: `G4:2 C5:2 C5:1 D5:1 C5:1 B4:1 A4:2 A4:2 A4:2 D5:2 D5:1 E5:1 D5:1 C5:1 B4:2 G4:2 G4:2 E5:2 E5:1 F5:1 E5:1 D5:1 C5:2 A4:2 G4:1 G4:1 A4:2 D5:2 B4:2 C5:4
+      G4:2 C5:2 C5:2 C5:2 B4:4 B4:2 C5:2 B4:2 A4:2 G4:4 D5:2 E5:2 D5:2 C5:2 G5:2 G4:2 G4:1 G4:1 A4:2 D5:2 B4:2 C5:4`,
+    chords: 'C F D G E A G C C G D G C C G C',
+  },
+];
+const BIRTHDAY = [{ // Happy Birthday to You (P. & M. Hill, 1893)
+  step: 0.24, beat: 2, bar: 6, per: 2, pickup: 2, jingle: false,
+  notes: `G4:1.5 G4:0.5 A4:2 G4:2 C5:2 B4:4 G4:1.5 G4:0.5 A4:2 G4:2 D5:2 C5:4
+    G4:1.5 G4:0.5 G5:2 E5:2 C5:2 B4:2 A4:2 F5:1.5 F5:0.5 E5:2 C5:2 D5:2 C5:4`,
+  chords: 'C C C G G G G G G C C C C C C F F F C C G C C C',
+}];
+const CHORD = { C: [60, 64, 67], F: [60, 65, 69], G: [59, 62, 67], D: [57, 62, 66], A: [57, 60, 64], E: [56, 59, 64] };
+const ROOT = { C: 48, F: 41, G: 43, D: 50, A: 45, E: 40 };
+
+/** Flatten a song into timed events: {t: eighths, kind, ...}. */
+function compile(s) {
+  const ev = [], pick = s.pickup || 0;
+  let t = 0;
+  for (const w of s.notes.trim().split(/\s+/)) {
+    const [n, d] = w.split(':');
+    ev.push({ t, k: 'lead', m: midi(n), d: Number(d) });
+    t += Number(d);
+  }
+  const len = t;
+  s.chords.split(' ').forEach((c, i) => {
+    const at = pick + i * s.per;
+    for (let j = 0; j < s.per && at + j < len; j++) {
+      ev.push({ t: at + j, k: 'arp', m: CHORD[c][j % 3] + 12, d: 0.5 }, { t: at + j + 0.5, k: 'arp', m: CHORD[c][(j + 1) % 3] + 12, d: 0.5 });
+      if (j % s.beat === 0) ev.push({ t: at + j, k: 'bass', m: ROOT[c] + (j % 4 === 2 ? 7 : 0) - (ROOT[c] > 47 && j % 4 === 2 ? 12 : 0), d: s.beat * 0.8 });
+    }
+  });
+  for (let i = 0; i < len; i++) {
+    const p = (((i - pick) % s.bar) + s.bar) % s.bar;
+    if (s.jingle !== false) ev.push({ t: i, k: 'bell', v: i % 2 ? 0.35 : 0.8 });
+    if (p === 0 || (s.bar === 8 && p === 4)) ev.push({ t: i, k: 'kick' });
+    if (s.bar === 8 ? p === 2 || p === 6 : p === 2 || p === 4) ev.push({ t: i, k: 'snare' });
+  }
+  ev.sort((a, b) => a.t - b.t);
+  return { ev, len, step: s.step };
+}
+
+class Audio {
+  constructor() {
+    this.muted = false;
+    try { this.muted = localStorage.getItem('frosted-muted') === '1'; } catch { /* private mode */ }
+    this.playing = false;
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) this.ctx.suspend(); else this.ctx.resume();
+    });
+  }
+
+  /** Must be called from a tap: mobile browsers refuse to make sound before one. */
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const c = this.ctx = new AC();
+      this.out = c.createGain();
+      this.out.gain.value = this.muted ? 0 : 0.5;
+      this.out.connect(c.destination);
+      this.music = c.createGain(); this.music.gain.value = 0.55; this.music.connect(this.out);
+      const len = c.sampleRate, b = this.noise = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+      let hold = 0;
+      for (let i = 0; i < len; i++) { if (i % 3 === 0) hold = Math.random() * 2 - 1; d[i] = hold; }
+      const im = new Float32Array(24);
+      for (let n = 1; n < 24; n++) im[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * 0.25); // 25% pulse
+      this.pulse = c.createPeriodicWave(new Float32Array(24), im);
+    }
+    if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {});
+  }
+  setMuted(m) {
+    this.muted = m;
+    try { localStorage.setItem('frosted-muted', m ? '1' : '0'); } catch { /* private mode */ }
+    if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.5, this.ctx.currentTime, 0.02);
+  }
+
+  tone(dest, type, f, t, d, vol, slide) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    if (type === 'pulse') o.setPeriodicWave(this.pulse); else o.type = type;
+    o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.005);
+    g.gain.setValueAtTime(vol, t + Math.max(0.006, d * 0.35));
+    g.gain.exponentialRampToValueAtTime(vol * 0.02, t + d);
+    o.connect(g).connect(dest);
+    o.start(t); o.stop(t + d + 0.02);
+    return o;
+  }
+  hiss(dest, t, d, vol, hp) {
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter();
+    s.buffer = this.noise; s.loop = true;
+    f.type = 'highpass'; f.frequency.value = hp;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(vol * 0.01, t + d);
+    s.connect(f).connect(g).connect(dest);
+    s.start(t, Math.random() * 0.5); s.stop(t + d + 0.02);
+  }
+  note(e, t, step) {
+    const M = this.music, d = (e.d || 1) * step;
+    if (e.k === 'lead') {
+      const o = this.tone(M, 'square', freq(e.m), t, d * 0.94, 0.17);
+      if (e.d >= 3) { o.frequency.setValueAtTime(freq(e.m), t + 0.2); for (let i = 1; i < 8; i++) o.frequency.linearRampToValueAtTime(freq(e.m) * (i & 1 ? 1.007 : 0.993), t + 0.2 + i * 0.045); }
+    } else if (e.k === 'arp') this.tone(M, 'pulse', freq(e.m), t, d * 0.9, 0.055);
+    else if (e.k === 'bass') this.tone(M, 'triangle', freq(e.m), t, d, 0.34);
+    else if (e.k === 'bell') { this.hiss(M, t, 0.05, 0.07 * e.v, 7000); } else if (e.k === 'kick') this.tone(M, 'triangle', 150, t, 0.11, 0.5, 45);
+    else this.hiss(M, t, 0.1, 0.13, 1800);
+  }
+
+  /** tune: 'carols' or 'birthday'. */
+  startMusic(tune = 'carols') {
+    this.unlock();
+    if (!this.ctx || this.playing) return;
+    this.tune = tune;
+    this.songs = (tune === 'birthday' ? BIRTHDAY : SONGS).map(compile);
+    this.playing = true;
+    this.song = 0; this.idx = 0;
+    this.at = this.ctx.currentTime + 0.12;
+    this.music.gain.cancelScheduledValues(0);
+    this.music.gain.setValueAtTime(0.55, this.ctx.currentTime);
+    this.timer = setInterval(() => this.pump(), 60);
+    this.pump();
+  }
+  pump() {
+    const now = this.ctx.currentTime;
+    if (this.at < now - 2) this.at = now; // woke from a long sleep: carry on from here
+    for (;;) {
+      const s = this.songs[this.song], e = s.ev[this.idx];
+      if (!e) { this.at += (s.len + 2) * s.step; this.song = (this.song + 1) % this.songs.length; this.idx = 0; continue; }
+      const t = this.at + e.t * s.step;
+      if (t > now + 0.25) return;
+      if (t >= now - 0.02) this.note(e, Math.max(t, now), s.step);
+      this.idx++;
+    }
+  }
+  stopMusic() {
+    if (!this.playing) return;
+    this.playing = false;
+    clearInterval(this.timer);
+    this.music.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+  }
+
+  sfx(name) {
+    if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime, p = (f, at, d, v = 0.12, ty = 'square', sl) => this.tone(this.out, ty, f, t + at, d, v, sl);
+    if (name === 'tap') p(660, 0, 0.05, 0.08);
+    else if (name === 'pick') { p(520, 0, 0.04, 0.08); p(780, 0.04, 0.05, 0.08); } else if (name === 'place') { p(392, 0, 0.05); p(784, 0.04, 0.08); } else if (name === 'no') { p(196, 0, 0.07, 0.09); p(147, 0.07, 0.1, 0.09); } else if (name === 'dust') this.hiss(this.out, t, 0.16, 0.1, 5000);
+    else if (name === 'undo') p(600, 0, 0.12, 0.09, 'square', 250);
+    else if (name === 'yay') [523, 659, 784, 1047].forEach((f, i) => p(f, i * 0.07, 0.12));
+  }
+}
+
+return { Audio };
+})();
+
+// ===== palette.js
+M['palette.js'] = (() => {
+// The whole game draws from this table: every material is a 6-step ramp, dark to light.
+const LEVELS = 6;
+const R = {
+  ginger: ['#3c1a10', '#6a3018', '#935024', '#b46c30', '#cc863e', '#e2a65a'],
+  roof: ['#2c1210', '#4e2214', '#703618', '#8e4a20', '#a8602a', '#c47e3e'],
+  crust: ['#200c08', '#381810', '#542614', '#70381a', '#8c4c22', '#a8642e'],
+  glow: ['#6a3010', '#a05410', '#d08818', '#f0b830', '#fcdc60', '#fff8b8'],
+  red: ['#48081c', '#780c20', '#a81424', '#d82830', '#f05048', '#ffa494'],
+  orange: ['#581c08', '#8c3008', '#bc4808', '#e86c10', '#f89430', '#ffcc78'],
+  yellow: ['#6c3c08', '#a06408', '#cc9010', '#f0c018', '#fce048', '#fff8a8'],
+  green: ['#083020', '#0c5028', '#147830', '#28a038', '#58c848', '#b0f080'],
+  blue: ['#101850', '#182c88', '#2048b8', '#3070e0', '#50a0f8', '#a0dcff'],
+  indigo: ['#180c48', '#281070', '#381890', '#4c28b0', '#6c48d0', '#a890f4'],
+  violet: ['#380c48', '#641878', '#9028a8', '#b848cc', '#d878e4', '#f4b4fa'],
+  white: ['#606488', '#8c94b4', '#b4bcd4', '#d8e0ee', '#f0f4fc', '#ffffff'],
+  black: ['#08080c', '#101018', '#1c1c28', '#2c2c3c', '#48485c', '#8484a0'],
+  brown: ['#200c08', '#3c1a10', '#582818', '#743820', '#905030', '#c08458'],
+  choc: ['#180808', '#2c100c', '#441c14', '#5c2a1c', '#784030', '#b07c60'],
+  pretzel: ['#301008', '#582408', '#803c10', '#a85c18', '#c88030', '#e8b068'],
+  marsh: ['#787088', '#a498a8', '#ccc0c8', '#ece4e4', '#fcf6f0', '#ffffff'],
+  cakeVanilla: ['#6c4820', '#98702c', '#c09848', '#dcbc70', '#f0d898', '#fcf0c8'],
+  cakeChoc: ['#1c0c08', '#34180e', '#4c2614', '#64361c', '#7c4a28', '#9c683c'],
+  velvet: ['#30040c', '#500814', '#74101c', '#981c28', '#b43438', '#d06058'],
+  cakeLemon: ['#7c5400', '#b08400', '#d8b008', '#f0d424', '#fcf058', '#fffcb0'],
+  pink: ['#702048', '#a03c64', '#c85c84', '#e880a4', '#f8a4bc', '#ffd0dc'],
+  cream: ['#746858', '#a49884', '#ccc4b0', '#ece4d0', '#fcf8e8', '#ffffff'],
+  pinkIce: ['#883058', '#b84c7c', '#e070a0', '#f898bc', '#ffc0d8', '#ffe8f0'],
+  lemonIce: ['#8c7018', '#bca030', '#e0cc50', '#f8ec78', '#fffca8', '#fffee0'],
+  mint: ['#185848', '#288868', '#48b48c', '#78d8b0', '#a8f0d0', '#dcfff0'],
+  raspberry: ['#50082c', '#80103c', '#b01c50', '#d83468', '#f06490', '#ffb4c8'],
+  cherry: ['#2c0410', '#580818', '#8c0c20', '#b81828', '#e04048', '#ffb0a8'],
+  blueberry: ['#0c1034', '#1c2458', '#303c80', '#4858a4', '#7080c4', '#b4c0ec'],
+  kiwi: ['#284010', '#446818', '#689420', '#8cbc30', '#b4d858', '#e0f4a0'],
+  flame: ['#f89018', '#fcb028', '#fcd040', '#ffe868', '#fff8b0', '#ffffe8'],
+  flameTip: ['#e84010', '#f06010', '#f88018', '#fca028', '#fcc048', '#ffe080'],
+  snow: ['#384878', '#5c70a8', '#8ca0d0', '#b8ccec', '#e0ecfc', '#ffffff'],
+  stone: ['#181c38', '#2c3458', '#485478', '#687898', '#90a0bc', '#c0ccdc'],
+  wood: ['#24100c', '#3c1c14', '#54281c', '#6c3824', '#84482c', '#a0603c'],
+  night: ['#080820', '#0c1030', '#141c48', '#203068', '#34508c', '#5878b0'],
+  ui: ['#0c0c2c', '#141c50', '#203070', '#304894', '#4868b8', '#90b4f0'],
+  plum: ['#180818', '#281028', '#381838', '#4c2448', '#64345c', '#845074'],
+};
+const RAMPS = Object.keys(R);
+/** name -> id; 0 is reserved to mean "use the mesh's own color". */
+const RID = Object.fromEntries(RAMPS.map((n, i) => [n, i + 1]));
+const PAL32 = new Uint32Array((RAMPS.length + 1) * LEVELS);
+const PALRGBA = new Uint8Array(PAL32.buffer);
+RAMPS.forEach((n, i) => R[n].forEach((h, j) => {
+  const v = parseInt(h.slice(1), 16);
+  PALRGBA.set([v >> 16, (v >> 8) & 255, v & 255, 255], ((i + 1) * LEVELS + j) * 4);
+}));
+const hex = (name, lev) => R[name][lev];
+
+const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** Ordered-dither offsets, -0.5..0.5. The showcase shader uses the same table. */
+const BAYER = Float32Array.from(B4, (b) => (b + 0.5) / 16 - 0.5);
+const DITHER = 0.85;
+
+/** Light level (0..5, fractional) -> ramp step at this pixel. */
+function step(lev, x, y) {
+  const i = Math.floor(lev + 0.5 + BAYER[((y & 3) << 2) | (x & 3)] * DITHER);
+  return i < 0 ? 0 : i > 5 ? 5 : i;
+}
+
+// One light for both views. Direction is in viewer space (x right, y up, z toward the viewer).
+const LL = Math.hypot(-0.5, 0.8, 0.65);
+const LIGHT = [-0.5 / LL, 0.8 / LL, 0.65 / LL];
+const AMBIENT = 0.36;
+const HL = Math.hypot(LIGHT[0], LIGHT[1] + 0.35, LIGHT[2] + 0.94);
+const HALF = [LIGHT[0] / HL, (LIGHT[1] + 0.35) / HL, (LIGHT[2] + 0.94) / HL];
+function lightLevel(x, y, z, gloss) {
+  const d = x * LIGHT[0] + y * LIGHT[1] + z * LIGHT[2];
+  let l = (AMBIENT + (1 - AMBIENT) * (d > 0 ? d : 0)) * 4.7;
+  if (gloss) {
+    const h = x * HALF[0] + y * HALF[1] + z * HALF[2];
+    if (h > 0) l += gloss * h ** 14;
+  }
+  return l;
+}
+
+/** Small seeded random generator so clusters and sugar look identical everywhere. */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2(x, y) {
+  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+return { hex, step, PALRGBA, RID, LEVELS, rng, PAL32, lightLevel, hash2, RAMPS, LIGHT, HALF, AMBIENT, DITHER };
+})();
+
+// ===== gfx.js
+M['gfx.js'] = (() => {
+// Drawing helpers: pixel font, icons, dithered panels. Everything lands on one low-resolution
+// canvas, so the whole game shares a single pixel size.
+const { hex, step, PALRGBA, RID, LEVELS } = M['palette.js'];
+
+// Classic 5x7 font, one byte per column, lowest bit at the top.
+const FONT = {
+  '!': '5F', '"': '070007', '#': '147F147F14', '%': '2313086462', '&': '3649562050', "'": '07', '(': '1C2241', ')': '41221C',
+  '*': '2A1C7F1C2A', '+': '08083E0808', ',': '8060', '-': '080808', '.': '6060', '/': '2010080402', ':': '3636', '=': '141414', '<': '08142241', '>': '41221408', '?': '0201590906',
+  0: '3E5149453E', 1: '427F40', 2: '7249494946', 3: '2141494D33', 4: '1814127F10', 5: '2745454539', 6: '3C4A494931', 7: '4121110907', 8: '3649494936', 9: '464949291E',
+  A: '7C1211127C', B: '7F49494936', C: '3E41414122', D: '7F4141413E', E: '7F49494941', F: '7F09090901', G: '3E41415173', H: '7F0808087F', I: '417F41', J: '2040413F01', K: '7F08142241',
+  L: '7F40404040', M: '7F021C027F', N: '7F0408107F', O: '3E4141413E', P: '7F09090906', Q: '3E4151215E', R: '7F09192946', S: '2649494932', T: '03017F0103', U: '3F4040403F', V: '1F2040201F',
+  W: '3F4038403F', X: '6314081463', Y: '0304780403', Z: '6159494D43',
+};
+const GLYPH = new Map(Object.entries(FONT).map(([ch, s]) => [ch, s.match(/../g).map((b) => parseInt(b, 16))]));
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); return c; };
+class Lru extends Map {
+  constructor(n) { super(); this.n = n; }
+  make(key, fn) { let v = super.get(key); if (v === undefined) { if (this.size >= this.n) this.clear(); super.set(key, v = fn()); } return v; }
+}
+
+function textWidth(s) {
+  let w = 0;
+  for (const ch of String(s).toUpperCase()) w += ch === ' ' ? 4 : (GLYPH.get(ch)?.length ?? 3) + 1;
+  return Math.max(0, w - 1);
+}
+const texts = new Lru(400);
+/** Draw text with its top-left (or centre / right edge) at x, y. Glyphs are 7 pixels tall. */
+function text(g, s, x, y, { color = '#ffffff', shadow = '#080820', align = 'left' } = {}) {
+  s = String(s).toUpperCase();
+  const w = textWidth(s), c = texts.make(`${s}|${color}|${shadow}`, () => {
+    const cv = canvas(w + 1, 9), q = cv.getContext('2d');
+    for (const [dx, dy, col] of shadow ? [[1, 1, shadow], [0, 0, color]] : [[0, 0, color]]) {
+      q.fillStyle = col;
+      let px = 0;
+      for (const ch of s) {
+        const G = GLYPH.get(ch);
+        if (!G) { px += ch === ' ' ? 4 : 4; continue; }
+        G.forEach((bits, i) => { for (let b = 0; b < 8; b++) if (bits >> b & 1) q.fillRect(px + i + dx, b + dy, 1, 1); });
+        px += G.length + 1;
+      }
+    }
+    return cv;
+  });
+  g.drawImage(c, Math.round(align === 'center' ? x - w / 2 : align === 'right' ? x - w : x), Math.round(y));
+}
+/** Break text into lines no wider than `max`. */
+function wrapText(s, max) {
+  const out = [];
+  let line = '';
+  for (const word of s.split(' ')) {
+    const t = line ? line + ' ' + word : word;
+    if (textWidth(t) > max && line) { out.push(line); line = word; } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+/** Big title lettering: the small font doubled, then smoothed with the Scale2x pixel-art rule and shaded. */
+function logo(str, ramp) {
+  const gap = 2;
+  let w = 0;
+  const gl = [...str].map((ch) => {
+    const G = GLYPH.get(ch), gw = G.length;
+    let a = Array.from({ length: 11 }, (_, y) => Array.from({ length: gw + 4 }, (_, x) => (x > 1 && x < gw + 2 && y > 1 && y < 9 ? (G[x - 2] >> (y - 2)) & 1 : 0)));
+    a = a.flatMap((row) => { const r = row.flatMap((v) => [v, v]); return [r, [...r]]; });
+    {
+      const H = a.length, W = a[0].length, b = Array.from({ length: H * 2 }, () => new Array(W * 2).fill(0)), at = (x, y) => a[y]?.[x] ?? 0;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const P = at(x, y), A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1);
+        b[y * 2][x * 2] = C === A && C !== D && A !== B ? A : P;
+        b[y * 2][x * 2 + 1] = A === B && A !== C && B !== D ? B : P;
+        b[y * 2 + 1][x * 2] = D === C && D !== B && C !== A ? C : P;
+        b[y * 2 + 1][x * 2 + 1] = B === D && B !== A && D !== C ? D : P;
+      }
+      a = b;
+    }
+    const r = { a, x: w, w: gw * 4 };
+    w += gw * 4 + gap;
+    return r;
+  });
+  const c = canvas(w + 8, 38), q = c.getContext('2d'), put = (x, y, col) => { q.fillStyle = col; q.fillRect(x, y, 1, 1); };
+  const grid = Array.from({ length: 38 }, () => new Uint8Array(w + 8));
+  for (const G of gl) G.a.forEach((row, y) => row.forEach((v, x) => { const X = G.x + x - 8 + 4, Y = y - 8 + 5; if (v && grid[Y] && X >= 0 && X < w + 8) grid[Y][X] = 1; }));
+  for (let y = 0; y < 38; y++) for (let x = 0; x < w + 8; x++) {
+    if (grid[y][x]) continue;
+    let near = 0;
+    for (let j = -4; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.abs(i) + Math.max(0, Math.abs(j) - 2) <= 2 && Math.abs(i) + Math.abs(j) < 5 && grid[y + j]?.[x + i]) near = 1;
+    if (near) put(x, y, hex('red', 0));
+  }
+  for (let y = 0; y < 38; y++) for (let x = 0; x < w + 8; x++) {
+    if (!grid[y][x]) continue;
+    const t = (y - 5) / 28, top = !grid[y - 1]?.[x] || !grid[y - 2]?.[x], cap = t < 0.2 + 0.08 * Math.sin(x * 0.55) + 0.05 * Math.sin(x * 1.3);
+    if (cap) put(x, y, hex('snow', top ? 5 : 4));
+    else put(x, y, hex(ramp, top ? 5 : step(4.6 - t * 2.6, x, y)));
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------- icons
+const LEG = { '#': '#180c1c', w: '#ffffff', s: '#b8ccec', d: '#5c70a8', r: hex('red', 3), R: hex('red', 1), y: hex('yellow', 4), o: hex('orange', 3), g: hex('green', 3), k: hex('choc', 3), b: hex('blue', 3), n: hex('pretzel', 4) };
+const ICONS = {
+  rotate: `
+......wwwww......
+...wwwwwwwwwww...
+.wwww.......wwww.
+www...........www
+ww.............ww
+ww....w........ww
+www..ww......www.
+.wwwwwww..wwwww..
+...wwwwww.www....
+.....ww..........
+......w..........`,
+  undo: `
+...w.......
+..ww.......
+.wwwwwww...
+wwwwwwwww..
+.www...www.
+..ww....ww.
+...w....ww.
+........ww.
+.......www.
+..wwwwwww..
+..wwwww....`,
+  trash: `
+....www....
+.wwwwwwwww.
+...........
+.wwwwwwwww.
+.wwwwwwwww.
+.ww.w.w.ww.
+.ww.w.w.ww.
+.ww.w.w.ww.
+.ww.w.w.ww.
+.wwwwwwwww.
+..wwwwwww..`,
+  home: `
+.....w.....
+....www.ww.
+...wwwwwww.
+..wwwwwwww.
+.wwwwwwwww.
+wwwwwwwwwww
+.wwwwwwwww.
+.www...www.
+.www...www.
+.www...www.
+.www...www.`,
+  back: `
+....w.....
+...ww.....
+..wwwwwwww
+.wwwwwwwww
+..wwwwwwww
+...ww.....
+....w.....`,
+  next: `
+.....w....
+.....ww...
+wwwwwwww..
+wwwwwwwww.
+wwwwwwww..
+.....ww...
+.....w....`,
+  check: `
+........ww
+.......www
+......www.
+ww...www..
+www.www...
+.wwwww....
+..www.....
+...w......`,
+  cross: `
+ww....ww
+www..www
+.wwwwww.
+..wwww..
+..wwww..
+.wwwwww.
+www..www
+ww....ww`,
+  plus: `
+...www...
+...www...
+...www...
+wwwwwwwww
+wwwwwwwww
+wwwwwwwww
+...www...
+...www...
+...www...`,
+  sound: `
+....w.......
+...ww...w...
+..www....w..
+wwwww.w..w.w
+wwwww..w.w.w
+wwwww..w.w.w
+wwwww.w..w.w
+..www....w..
+...ww...w...
+....w.......`,
+  mute: `
+....w.......
+...ww.......
+..www.......
+wwwww.r...r.
+wwwww..r.r..
+wwwww...r...
+wwwww..r.r..
+..www.r...r.
+...ww.......
+....w.......`,
+  disk: `
+wwwwwwwwww.
+wwddddddwww
+wwddddwdwww
+wwddddwdwww
+wwwwwwwwwww
+wwwwwwwwwww
+wwddddddwww
+wwdwwwwdwww
+wwddddddwww
+wwwwwwwwwww`,
+  icing: `
+......##....##......
+.....#ss####ss#.....
+......#ssssdd#......
+.......######.......
+......#ssssdd#......
+....##ssssssdd##....
+...#sssssssssddd#...
+...#222222222233#...
+...#222222222233#...
+....#ssssssssdd#....
+....#2222222233#....
+.....#ssssssdd#.....
+.....#ssssssdd#.....
+......#222233#......
+......#ssssdd#......
+.......#dddd#.......
+.......#dddd#.......
+........#33#........
+.......#1233#.......
+.....##122333##.....
+....#1223333333#....
+...#12333#333333#...
+...#33333333333##...
+....############....`,
+  sugar: `
+.......####.......
+.....##ssss##.....
+....#sdsdsdss#....
+....#wssssssd#....
+...############...
+...#wwwwwwwwsd#...
+...#wwwwwwwwsd#...
+...#wrrrrrrrrd#...
+...#rwrwrwrwrR#...
+...#wrrrrrrrrd#...
+...#wwwwwwwwsd#...
+...#wwwwwwwwsd#...
+.w.#wwwwwwwwsd#.w.
+w..#ssssssssdd#..w
+.ww.##########.ww.
+wwwww..w.ww..wwwww`,
+};
+const icons = new Map();
+function icon(g, name, x, y, ramp = 'white', tint) {
+  const key = name + ramp + (tint || '');
+  let c = icons.get(key);
+  if (!c) {
+    const rows = ICONS[name].trim().split('\n');
+    c = canvas(Math.max(...rows.map((r) => r.length)), rows.length);
+    const q = c.getContext('2d'), own = { 1: hex(ramp, 5), 2: hex(ramp, 4), 3: hex(ramp, 3) };
+    rows.forEach((r, j) => [...r].forEach((ch, i) => { const col = ch === 'w' && tint ? tint : own[ch] || LEG[ch]; if (col) { q.fillStyle = col; q.fillRect(i, j, 1, 1); } }));
+    icons.set(key, c);
+  }
+  g.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
+}
+
+// ---------------------------------------------------------------- panels and backdrops
+/** Fill a canvas from a function returning [ramp name, light level] per pixel, with dithering. */
+function paint(w, h, fn) {
+  const c = canvas(w, h), q = c.getContext('2d'), im = q.createImageData(c.width, c.height), d = im.data;
+  for (let y = 0, i = 0; y < c.height; y++) for (let x = 0; x < c.width; x++, i += 4) {
+    const r = fn(x, y);
+    if (!r) continue;
+    const k = (RID[r[0]] * LEVELS + step(r[1], x, y)) * 4;
+    d[i] = PALRGBA[k]; d[i + 1] = PALRGBA[k + 1]; d[i + 2] = PALRGBA[k + 2]; d[i + 3] = 255;
+  }
+  q.putImageData(im, 0, 0);
+  return c;
+}
+const panels = new Lru(160);
+/** Beveled box. `down` draws it pressed in. */
+function panel(g, x, y, w, h, ramp = 'ui', { down = false, lo = 1.2, hi = 3.1 } = {}) {
+  x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+  g.drawImage(panels.make([w, h, ramp, down, lo, hi].join(), () => {
+    const c = paint(w, h, (i, j) => {
+      const ex = Math.min(i, w - 1 - i), ey = Math.min(j, h - 1 - j);
+      if (ex + ey < 2) return null;
+      if (ex === 0 || ey === 0 || ex + ey === 2) return ['night', 0];
+      const lit = j === 1 || i === 1, dark = j === h - 2 || i === w - 2;
+      if (lit || dark) return [ramp, lit !== down ? 5 : 0];
+      const t = down ? j / h : 1 - j / h;
+      return [ramp, lo + (hi - lo) * t];
+    });
+    return c;
+  }), x, y);
+}
+function frameRect(g, x, y, w, h, color, t = 1) {
+  g.fillStyle = color;
+  g.fillRect(x, y, w, t); g.fillRect(x, y + h - t, w, t); g.fillRect(x, y + t, t, h - 2 * t); g.fillRect(x + w - t, y + t, t, h - 2 * t);
+}
+
+/** Night sky with hills; used by the title, gallery and showcase. */
+function nightScene(w, h, ground = 0.74) {
+  const star = (x, y) => { let s = Math.imul(x * 73856093 ^ y * 19349663, 83492791) >>> 0; return s % 211 === 0; };
+  const mx = w * 0.82, my = h * (w > h ? 0.13 : 0.185), hill = (x, k, a, b, base) => h * base - Math.sin(x / w * k + a) * h * b - Math.sin(x / 13 + a) * 1.5;
+  const c = paint(w, h, (x, y) => {
+    const t = y / h, m = Math.hypot(x - mx, y - my);
+    if (y > hill(x, 4, 2.2, 0.03, ground + 0.06)) return ['snow', 3.6 - (y - h * (ground + 0.06)) / h * 5];
+    if (y > hill(x, 7, 0.5, 0.04, ground)) return ['snow', 2 - (y - h * ground) / h * 3];
+    if (m < 9) return ['cream', 4.4 - (Math.hypot(x - mx + 3, y - my + 3) > 9 ? 1.6 : 0)];
+    if (star(x, y) && t < ground - 0.1) return ['snow', 3 + (x & 1)];
+    return ['night', 0.2 + t * 4.2 + Math.max(0, 1 - m / 34) * 1.2];
+  });
+  const q = c.getContext('2d');
+  for (let i = 0; i < w / 15; i++) { // little fir trees along the far hill
+    const x = Math.floor((i * 37.7) % w), y = Math.round(hill(x, 7, 0.5, 0.04, ground)) + 2, s = 5 + (i * 7) % 5;
+    for (let j = 0; j < s * 1.6; j++) {
+      const hw = Math.floor(((j % 4) + j * 0.7) / 2);
+      q.fillStyle = hex('mint', j % 4 === 0 && j ? 1 : 0); q.fillRect(x - hw, y - Math.floor(s * 1.6) + j, hw * 2 + 1, 1);
+      if (j % 4 === 1) { q.fillStyle = hex('snow', 3); q.fillRect(x - hw, y - Math.floor(s * 1.6) + j, Math.max(1, hw), 1); }
+    }
+  }
+  return c;
+}
+/** Cozy kitchen backdrop for decorating and baking. */
+function kitchenScene(w, h, table = 0.62) {
+  const ty = Math.round(h * table);
+  return paint(w, h, (x, y) => {
+    if (y < ty) {
+      const cx = ((x + 12) % 24) - 12, cy = ((y + ((Math.floor((x + 12) / 24) & 1) ? 12 : 0)) % 24) - 12;
+      const flake = (cx === 0 || cy === 0 || Math.abs(cx) === Math.abs(cy)) && Math.abs(cx) + Math.abs(cy) < 5;
+      return ['plum', 0.9 + (y / ty) * 1.5 + (flake ? 0.9 : 0)];
+    }
+    if (y < ty + 2) return ['wood', 4.6];
+    const d = (y - ty) / Math.max(1, h - ty), plank = Math.floor((x - w / 2) / (14 + d * 16) + 100), fx = ((x - w / 2) / (14 + d * 16) + 100) % 1;
+    const grain = Math.sin(y * 0.9 + plank * 3 + Math.sin(x * 0.2) * 2) > 0.86 ? -0.5 : 0;
+    return ['wood', 3.1 - d * 1.5 + (plank % 3) * 0.25 + grain - (fx < 0.06 ? 1.2 : 0)];
+  });
+}
+
+/** Drifting snow in screen pixels. */
+class Flakes {
+  constructor(n) { this.f = Array.from({ length: n }, () => ({ x: Math.random(), y: Math.random(), s: 0.03 + Math.random() * 0.06, p: Math.random() * 7 })); }
+  draw(g, w, h, t) {
+    for (const f of this.f) {
+      const y = ((f.y + t * f.s) % 1) * (h + 4) - 2, x = (((f.x + Math.sin(t * 0.7 + f.p) * 0.012) % 1 + 1) % 1) * w, big = f.s > 0.065;
+      g.fillStyle = big ? '#ffffff' : '#b8ccec';
+      g.fillRect(Math.floor(x), Math.floor(y), big ? 2 : 1, big ? 2 : 1);
+    }
+  }
+}
+
+return { text, textWidth, panel, icon, wrapText, frameRect, nightScene, Flakes, logo, kitchenScene };
+})();
+
+// ===== ui.js
+M['ui.js'] = (() => {
+// Buttons, pop-ups and the base class every screen builds on.
+const { panel, text, textWidth, icon, wrapText, frameRect } = M['gfx.js'];
+
+const hit = (r, p) => p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
+
+/** b: {x, y, w, h, label?, icon?, ramp?, tap, off?, on?} */
+function drawButton(g, b, down, t) {
+  const ramp = b.off ? 'stone' : b.ramp || 'ui';
+  panel(g, b.x, b.y, b.w, b.h, ramp, { down, lo: b.off ? 0.6 : 1.4, hi: b.off ? 1.6 : 3.2 });
+  const o = down ? 1 : 0, cx = b.x + b.w / 2 + o, cy = b.y + b.h / 2 + o, tint = b.off ? '#687898' : undefined;
+  if (b.draw) b.draw(g, cx, cy, t);
+  else if (b.icon && b.label) {
+    const lines = b.stack;
+    if (lines) { icon(g, b.icon, cx, cy - 5, 'white', tint); text(g, b.label, cx, cy + 3, { align: 'center', color: tint }); } else {
+      const w = textWidth(b.label) + 15;
+      icon(g, b.icon, cx - w / 2 + 5, cy, 'white', tint);
+      text(g, b.label, cx - w / 2 + 15, cy - 3, { color: tint });
+    }
+  } else if (b.icon) icon(g, b.icon, cx, cy, 'white', tint);
+  else {
+    const L = b.lines || [b.label];
+    L.forEach((s, i) => text(g, s, cx, cy - 3 + (i - (L.length - 1) / 2) * 10, { align: 'center', color: tint }));
+  }
+  if (b.on) {
+    const c = Math.floor(t * 4) & 1 ? '#ffffff' : '#fce048';
+    frameRect(g, b.x - 1, b.y - 1, b.w + 2, b.h + 2, '#080820');
+    frameRect(g, b.x, b.y, b.w, b.h, c, 2);
+  }
+}
+
+class Screen {
+  constructor(game) { this.game = game; this.buttons = []; this.pressed = null; this.modal = null; }
+  layout() {}
+  enter() {}
+  leave() {}
+  draw() {}
+  down() {}
+  move() {}
+  up() {}
+  cancel() {}
+
+  render(g, t) {
+    this.draw(g, t);
+    if (this.modal) this.drawModal(g, t);
+  }
+  drawButtons(g, t, only) { for (const b of this.buttons) if (!only || only(b)) drawButton(g, b, this.pressed === b && this.inside, t); }
+
+  /** Pop-up question. options: [{label, ramp, tap}]; every option closes it first. */
+  ask(msg, options) { this.pressed = null; this.modal = { msg, options }; this.placeModal(); }
+  placeModal() {
+    const { w, h, F, safe } = this.game.view, m = this.modal;
+    if (!m) return;
+    m.w = Math.min(w - safe.l - safe.r - 12, 210);
+    m.lines = wrapText(m.msg, m.w - 20);
+    const bh = Math.max(26, F), gap = 6, need = Math.max(...m.options.map((o) => textWidth(o.label))) + 14;
+    const across = m.options.length * (need + gap) - gap <= m.w - 16;
+    const rows = across ? 1 : m.options.length;
+    m.h = 16 + m.lines.length * 11 + 6 + rows * (bh + gap) + 2;
+    m.x = Math.round((w - m.w) / 2); m.y = Math.round((h - m.h) / 2);
+    const bw = across ? (m.w - 16 - gap * (m.options.length - 1)) / m.options.length : m.w - 16;
+    m.buttons = m.options.map((o, i) => ({
+      ...o, x: Math.round(m.x + 8 + (across ? i * (bw + gap) : 0)), y: m.y + 18 + m.lines.length * 11 + (across ? 0 : i * (bh + gap)), w: Math.floor(bw), h: bh,
+      tap: () => { this.modal = null; o.tap?.(); },
+    }));
+  }
+  drawModal(g, t) {
+    const m = this.modal, { w, h } = this.game.view;
+    g.fillStyle = '#080820';
+    for (let y = 0; y < h; y += 2) g.fillRect(0, y, w, 1); // scanline dimming keeps the pixel look
+    panel(g, m.x, m.y, m.w, m.h, 'ui');
+    m.lines.forEach((l, i) => text(g, l, w / 2, m.y + 11 + i * 11, { align: 'center' }));
+    for (const b of m.buttons) drawButton(g, b, this.pressed === b && this.inside, t);
+  }
+
+  // Pointer plumbing. Buttons react on release; a screen sees only what no button claimed.
+  pointerDown(p) {
+    const list = this.modal ? this.modal.buttons : this.buttons;
+    const b = list.find((q) => hit(q, p));
+    if (b) {
+      this.pressed = b; this.inside = true;
+      if (b.press && !b.off) b.press(p);
+      return;
+    }
+    if (!this.modal) this.down(p);
+  }
+  pointerMove(p) {
+    if (this.pressed) { this.inside = hit(grow(this.pressed, 4), p); this.pressed.drag?.(p); } else if (!this.modal) this.move(p);
+  }
+  pointerUp(p) {
+    const b = this.pressed;
+    this.pressed = null;
+    if (b) {
+      if (b.release) b.release(p);
+      else if (hit(grow(b, 4), p) && !b.off) { if (!b.quiet) this.game.audio.sfx('tap'); b.tap?.(); } else if (hit(b, p) && b.off) { this.game.audio.sfx('no'); b.why?.(); }
+    } else if (!this.modal) this.up(p);
+  }
+  pointerCancel() { this.pressed = null; this.cancel(); }
+}
+const grow = (r, n) => ({ x: r.x - n, y: r.y - n, w: r.w + 2 * n, h: r.h + 2 * n });
+
+return { Screen, drawButton };
+})();
+
+// ===== defs.js
+M['defs.js'] = (() => {
+// Shared constants and save-file validation. Imported by the browser AND by server.js.
+
+const MAX_SAVES = { main: 20, men: 10 }; // on each shelf: houses and cakes share one, gingerbread men have their own
+const MAX_MEN = 20; // gingerbread men standing in one house scene
+const MAX_LAYERS = 5;
+const MAX_RECIPES = 3;
+
+const CAKE_FLAVORS = {
+  vanilla: { name: 'VANILLA', ramp: 'cakeVanilla' },
+  chocolate: { name: 'CHOCOLATE', ramp: 'cakeChoc' },
+  strawberry: { name: 'STRAWBERRY', ramp: 'pink' },
+  redvelvet: { name: 'RED VELVET', ramp: 'velvet' },
+  lemon: { name: 'LEMON', ramp: 'cakeLemon' },
+};
+const ICING_FLAVORS = {
+  vanilla: { name: 'VANILLA', ramp: 'cream' },
+  chocolate: { name: 'CHOCOLATE', ramp: 'choc' },
+  strawberry: { name: 'STRAWBERRY', ramp: 'pinkIce' },
+  lemon: { name: 'LEMON', ramp: 'lemonIce' },
+  mint: { name: 'MINT', ramp: 'mint' },
+};
+
+const ICING_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'indigo', 'violet', 'white', 'black'];
+
+const FRUITS = {
+  strawberry: { name: 'STRAWBERRY' },
+  blueberry: { name: 'BLUEBERRY' },
+  raspberry: { name: 'RASPBERRY' },
+  cherry: { name: 'CHERRY' },
+  kiwi: { name: 'KIWI SLICE' },
+};
+const TYPE_NAMES = { house: 'HOUSE', cake: 'CAKE', man: 'GINGERBREAD MAN' };
+/** Which set of ten a creation is saved in. */
+const shelf = (c) => (c.type === 'man' ? 'men' : 'main');
+
+// act: 'draw' strokes follow the finger, 'one' places a single piece, 'cluster' scatters 5-10,
+// 'dust' is sugar, 'man' stands a saved gingerbread man in the scene. `colors` lists the choices in
+// the picker; for fruit those are kinds of fruit.
+const INGREDIENTS = {
+  icing: { name: 'ICING', act: 'draw', colors: ICING_COLORS },
+  gumdrop: { name: 'GUMDROP', act: 'one', colors: ['red', 'orange', 'yellow', 'green', 'violet', 'white'] },
+  cane: { name: 'CANDY CANE', act: 'one' },
+  mint: { name: 'PEPPERMINT', act: 'one' },
+  mm: { name: 'M&M', act: 'one', colors: ['red', 'orange', 'yellow', 'green', 'blue', 'brown'] },
+  pretzel: { name: 'PRETZEL', act: 'one' },
+  marsh: { name: 'MARSHMALLOW', act: 'one' },
+  sugar: { name: 'POWDERED SUGAR', act: 'dust' },
+  sprinkle: { name: 'SPRINKLES', act: 'cluster', colors: ['rainbow', 'red', 'orange', 'yellow', 'green', 'blue', 'violet', 'white', 'brown'] },
+  chip: { name: 'CHOCOLATE CHIPS', act: 'cluster' },
+  candle: { name: 'CANDLE', act: 'one', colors: ['red', 'orange', 'yellow', 'green', 'blue', 'violet', 'pink', 'white'] },
+  fruit: { name: 'FRUIT', act: 'one', colors: Object.keys(FRUITS) },
+  man: { name: 'GINGERBREAD MAN', act: 'man' },
+};
+const KITS = {
+  house: ['icing', 'gumdrop', 'cane', 'mint', 'mm', 'pretzel', 'marsh', 'sugar', 'man', 'sprinkle', 'chip'],
+  cake: ['icing', 'gumdrop', 'mm', 'marsh', 'candle', 'sprinkle', 'fruit'],
+  man: ['icing', 'gumdrop', 'mm', 'mint', 'marsh', 'chip', 'sugar', 'sprinkle'],
+};
+// Faces that take candy. A house also has face 6, the snow around it, where only men can stand.
+// A man's second face is his back: no longer offered, but accepted so that older saves still open.
+const FACE_COUNT = { house: 6, cake: 2, man: 2 };
+const GROUND = 6;
+
+const num = (n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e10;
+
+/** Returns null when the creation is well formed, otherwise a short reason. */
+function checkCreation(c) {
+  if (!c || typeof c !== 'object') return 'not an object';
+  if (!Object.hasOwn(KITS, c.type)) return 'bad type';
+  if (c.type === 'cake') {
+    if (!Array.isArray(c.layers) || c.layers.length < 1 || c.layers.length > MAX_LAYERS) return 'bad layers';
+    for (const l of c.layers) {
+      if (!l || !Object.hasOwn(CAKE_FLAVORS, l.cake) || !Object.hasOwn(ICING_FLAVORS, l.icing)) return 'bad flavor';
+      if (l.side !== undefined && l.side !== null && !Object.hasOwn(ICING_FLAVORS, l.side)) return 'bad flavor';
+    }
+  }
+  if (!Array.isArray(c.acts) || c.acts.length > 20000) return 'bad decorations';
+  // A house carries its own copy of each man in it, so deleting a saved man never changes a house.
+  const men = c.men ?? {};
+  if (typeof men !== 'object' || Array.isArray(men) || (c.type !== 'house' && c.men !== undefined) || Object.keys(men).length > MAX_MEN) return 'bad men';
+  for (const acts of Object.values(men)) if (checkCreation({ type: 'man', acts })) return 'bad men';
+  if (c.acts.filter((a) => a?.k === 'man').length > MAX_MEN) return 'too many men';
+  const faces = FACE_COUNT[c.type];
+  const spot = (f, u, v) => Number.isInteger(f) && f >= 0 && f < faces && num(u) && num(v);
+  for (const a of c.acts) {
+    if (!a || !KITS[c.type].includes(a.k)) return 'bad ingredient';
+    const def = INGREDIENTS[a.k];
+    if (def.colors && !def.colors.includes(a.c)) return 'bad color';
+    if (def.act === 'man') {
+      if (![4, 5, GROUND].includes(a.f) || !num(a.u) || !num(a.v) || !num(a.yaw) || !Object.hasOwn(men, a.m)) return 'bad man';
+    } else if (def.act === 'draw') {
+      if (!Array.isArray(a.segs) || !a.segs.every((s) => Array.isArray(s) && s.length && s.every((p) => Array.isArray(p) && spot(p[0], p[1], p[2])))) return 'bad stroke';
+    } else if (def.act === 'cluster') {
+      if (!Array.isArray(a.pts) || a.pts.length < 1 || a.pts.length > 10) return 'bad cluster';
+      for (const p of a.pts) {
+        if (!Array.isArray(p) || !spot(p[0], p[1], p[2]) || !num(p[3])) return 'bad cluster';
+        if (a.k === 'sprinkle' && (!def.colors.includes(p[4]) || p[4] === 'rainbow')) return 'bad cluster';
+      }
+    } else {
+      if (!spot(a.f, a.u, a.v)) return 'bad position';
+      if (def.act === 'dust' && !num(a.seed)) return 'bad seed';
+    }
+  }
+  return null;
+}
+
+return { INGREDIENTS, GROUND, CAKE_FLAVORS, ICING_FLAVORS, MAX_LAYERS, MAX_RECIPES, KITS, FRUITS, MAX_MEN, checkCreation, shelf, MAX_SAVES, TYPE_NAMES };
+})();
+
+// ===== surface.js
+M['surface.js'] = (() => {
+// The shape of the item being decorated. Every decoration is stored as (face, u, v) on this
+// surface, and both the 2D decorating view and the 3D showcase turn that into a position here.
+//
+// Item space: x right, y up, z toward the viewer at angle 0. Angle a turns the item so that its
+// front moves to the right.
+//
+// House faces: 0 front, 1 right, 2 back, 3 left walls (u = across, v = up from the ground),
+//              4 right roof slope, 5 left roof slope (u = along the ridge, v = up the slope).
+//              6 the snow around the house (u = x, v = -z), for gingerbread men only.
+// Man faces:   0 front (u = across, v = up from the feet). Face 1, the back, can no longer be
+//              touched, but is still drawn for men who were decorated there before.
+// Cake faces:  0 side (u = turns around, 0..1, v = height), 1 top (u = x, v = -z).
+const { GROUND } = M['defs.js'];
+
+const ANGLES = 64;
+const TAU = Math.PI * 2;
+
+const HOUSE = { W: 0.8, D: 0.85, H: 0.88, R: 0.82, o: 0.1, oz: 0.1, t: 0.08, base: 1.36 };
+const CAKE = { R: 1, layer: 0.36, plate: 1.22 };
+const HOUSE_PITCH = 0.4, CAKE_PITCH = 0.58, MAN_PITCH = 0.2; // how far the decorating view looks down
+/** The gingerbread man's size, and how big he is when he stands by a house. */
+const MAN = { T: 0.15, base: 0.85, top: 1.74, scale: 0.37 };
+const HT = Math.atan2(HOUSE.R, HOUSE.W);
+
+/** Surface orientation classes: how the local frame (U, V, N) sits when its yaw is 0. */
+const CLASSES = [
+  { U: [1, 0, 0], V: [0, 1, 0], N: [0, 0, 1] }, // upright wall
+  { U: [1, 0, 0], V: [0, Math.sin(HT), -Math.cos(HT)], N: [0, Math.cos(HT), Math.sin(HT)] }, // roof slope
+  { U: [1, 0, 0], V: [0, 0, -1], N: [0, 1, 0] }, // flat top
+];
+const yawed = (p, a) => {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
+};
+const frame = (cls, yaw) => {
+  const k = CLASSES[cls];
+  return { U: yawed(k.U, yaw), V: yawed(k.V, yaw), N: yawed(k.N, yaw) };
+};
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+function inset(poly, u, v, m) {
+  // Push a point inside a convex, counter-clockwise polygon, at least m from each edge.
+  for (let it = 0; it < 4; it++) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey);
+      const d = ((u - a[0]) * -ey + (v - a[1]) * ex) / L - m;
+      if (d < 0) { u += (-d * -ey) / L; v += (-d * ex) / L; }
+    }
+  }
+  return [u, v];
+}
+function inPoly(poly, u, v, m) {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const ex = b[0] - a[0], ey = b[1] - a[1];
+    if (((u - a[0]) * -ey + (v - a[1]) * ex) / Math.hypot(ex, ey) < m) return false;
+  }
+  return true;
+}
+
+function houseSurface() {
+  const { W, D, H, R, o, oz, t, base } = HOUSE;
+  const tan = R / W, cos = Math.cos(HT), sin = Math.sin(HT);
+  const inner = [W + o, H - o * tan];
+  const outer = [inner[0] + t * sin, inner[1] + t * cos];
+  const ridge = outer[1] + outer[0] * tan;
+  const L = outer[0] / cos;
+  const zr = D + oz;
+  const gable = [[-W, 0], [W, 0], [W, H], [0, H + R], [-W, H]];
+  const side = [[-D, 0], [D, 0], [D, H], [-D, H]];
+  const slope = [[-zr, 0], [zr, 0], [zr, L], [-zr, L]];
+  const mk = (O, cls, yaw, poly) => ({ O, cls, yaw, poly, ...frame(cls, yaw) });
+  const faces = [
+    mk([0, 0, D], 0, 0, gable),
+    mk([W, 0, 0], 0, Math.PI / 2, side),
+    mk([0, 0, -D], 0, Math.PI, gable),
+    mk([-W, 0, 0], 0, -Math.PI / 2, side),
+    mk([outer[0], outer[1], 0], 1, Math.PI / 2, slope),
+    mk([-outer[0], outer[1], 0], 1, -Math.PI / 2, slope),
+  ];
+  const at = (f, u, v) => {
+    if (f === GROUND) return { p: [u, 0, -v], cls: 2, yaw: 0 };
+    const F = faces[f];
+    return { p: [0, 1, 2].map((i) => F.O[i] + F.U[i] * u + F.V[i] * v), cls: F.cls, yaw: F.yaw };
+  };
+  // Cut edges of the roof slabs: not a face of their own, so a touch there lands on the face beside it.
+  const rakes = [];
+  for (const sx of [1, -1]) {
+    const poly = [[sx * inner[0], inner[1]], [sx * outer[0], outer[1]], [0, ridge], [0, H + R]];
+    if (sx < 0) poly.reverse();
+    rakes.push({ f: sx > 0 ? 4 : 5, poly });
+  }
+  return {
+    type: 'house', faces, pitch: HOUSE_PITCH, inner, outer, ridge, slopeLen: L, zr,
+    radius: base, top: ridge, topR: zr, midR: Math.hypot(outer[0], zr), midY: outer[1], floor: -0.09, grow: MAN.top * MAN.scale,
+    at,
+    scaleU: () => 1,
+    inside: (f, u, v, m = 0) => inPoly(faces[f].poly, u, v, m),
+    clamp: (f, u, v, m) => inset(faces[f].poly, u, v, m),
+    shift: (f, u, v, dx, dy) => [u + dx, v + dy],
+    /** Nearest spot on the snow where a man turned to `yaw` clears the walls and the edge. */
+    standing(x, z, yaw) {
+      const ex = W + 0.05 + 0.26 * Math.abs(Math.cos(yaw)), ez = D + 0.05 + 0.26 * Math.abs(Math.sin(yaw)), far = base - 0.12;
+      for (let i = 0; i < 12; i++) {
+        const r = Math.hypot(x, z);
+        if (r > far) { x *= far / r; z *= far / r; }
+        const dx = ex - Math.abs(x), dz = ez - Math.abs(z);
+        if (dx <= 0 || dz <= 0) break;
+        if (dx < dz) x = ex * (x < 0 ? -1 : 1); else z = ez * (z < 0 ? -1 : 1);
+        if (i > 5) { if (dx < dz) z *= 0.8; else x *= 0.8; }
+      }
+      return [x, -z];
+    },
+    /** `ground` also lets the ray land on the snow around the house. */
+    raycast(org, dir, ground) {
+      let best = null, bt = Infinity;
+      if (ground && dir[1] < -1e-5) {
+        const t = -org[1] / dir[1], x = org[0] + dir[0] * t, z = org[2] + dir[2] * t;
+        if (t > 0 && Math.hypot(x, z) <= base) { bt = t; best = { f: GROUND, u: x, v: -z, t }; }
+      }
+      faces.forEach((F, f) => {
+        const dn = dot(dir, F.N);
+        if (dn > -1e-5) return;
+        const d = [F.O[0] - org[0], F.O[1] - org[1], F.O[2] - org[2]];
+        const tt = dot(d, F.N) / dn;
+        if (tt < 0 || tt >= bt) return;
+        const q = [0, 1, 2].map((i) => org[i] + dir[i] * tt - F.O[i]);
+        const u = dot(q, F.U), v = dot(q, F.V);
+        if (inPoly(F.poly, u, v, -1e-4)) { bt = tt; best = { f, u, v, t: tt }; }
+      });
+      for (const zs of [1, -1]) {
+        if (dir[2] * zs > -1e-5) continue;
+        const tt = (zs * zr - org[2]) / dir[2];
+        if (tt < 0 || tt >= bt) continue;
+        const x = org[0] + dir[0] * tt, y = org[1] + dir[1] * tt;
+        for (const r of rakes) {
+          if (!inPoly(r.poly, x, y, -1e-4)) continue;
+          bt = tt;
+          if (dot(dir, faces[r.f].N) < -0.05) best = onSlope(r.f, [x, y, zs * zr], tt);
+          else { // that slope is turned away from the viewer, so use the wall under it instead
+            const [u, v] = inset(gable, x * zs, y, 0.001);
+            best = { f: zs > 0 ? 0 : 2, u, v, t: tt };
+          }
+        }
+      }
+      for (const f of [4, 5]) {
+        const sx = f === 4 ? 1 : -1, n = [sx * cos, -sin, 0], dn = dot(dir, n);
+        if (dn > -1e-5) continue;
+        const tt = dot([sx * outer[0] - org[0], outer[1] - org[1], -org[2]], n) / dn;
+        if (tt < 0 || tt >= bt) continue;
+        const p = [0, 1, 2].map((i) => org[i] + dir[i] * tt);
+        if (Math.abs(p[2]) <= zr && Math.abs(p[0]) <= outer[0] + 1e-4 && Math.abs(p[0]) >= inner[0] - 1e-4) best = onSlope(f, p, bt = tt);
+      }
+      return best;
+    },
+  };
+  function onSlope(f, p, t) {
+    const F = faces[f], q = [p[0] - F.O[0], p[1] - F.O[1], p[2] - F.O[2]];
+    const [u, v] = inset(slope, dot(q, F.U), dot(q, F.V), 0.001);
+    return { f, u, v, t };
+  }
+}
+
+function cakeSurface(layers) {
+  const { R, layer, plate } = CAKE;
+  const H = layers.length * layer, C = TAU * R;
+  const wrap = (u) => u - Math.floor(u);
+  return {
+    type: 'cake', layers, height: H, pitch: CAKE_PITCH,
+    radius: plate, top: H, topR: R, midR: R, midY: H, floor: -0.1, grow: 0.55,
+    at(f, u, v) {
+      if (f === 1) return { p: [u, H, -v], cls: 2, yaw: 0 };
+      const a = u * TAU;
+      return { p: [Math.sin(a) * R, v, Math.cos(a) * R], cls: 0, yaw: a };
+    },
+    scaleU: (f) => (f === 0 ? C : 1),
+    inside: (f, u, v, m = 0) => (f === 1 ? Math.hypot(u, v) <= R - m : v >= m && v <= H - m),
+    clamp(f, u, v, m) {
+      if (f === 0) return [wrap(u), H < 2 * m ? H / 2 : Math.min(H - m, Math.max(m, v))];
+      const d = Math.hypot(u, v), k = d > R - m ? (R - m) / d : 1;
+      return [u * k, v * k];
+    },
+    shift: (f, u, v, dx, dy) => (f === 0 ? [wrap(u + dx / C), v + dy] : [u + dx, v + dy]),
+    raycast(org, dir) {
+      let best = null, bt = Infinity;
+      if (dir[1] < -1e-6) {
+        const t = (H - org[1]) / dir[1], x = org[0] + dir[0] * t, z = org[2] + dir[2] * t;
+        if (t > 0 && Math.hypot(x, z) <= R) { bt = t; best = { f: 1, u: x, v: -z, t }; }
+      }
+      const a = dir[0] ** 2 + dir[2] ** 2, b = org[0] * dir[0] + org[2] * dir[2], c = org[0] ** 2 + org[2] ** 2 - R * R;
+      const q = b * b - a * c;
+      if (a > 1e-9 && q >= 0) {
+        const t = (-b - Math.sqrt(q)) / a, y = org[1] + dir[1] * t;
+        if (t > 0 && t < bt && y >= 0 && y <= H + 1e-6) {
+          best = { f: 0, u: wrap(Math.atan2(org[0] + dir[0] * t, org[2] + dir[2] * t) / TAU), v: Math.min(y, H), t };
+        }
+      }
+      return best;
+    },
+  };
+}
+
+/** Signed distance to the cookie's outline: negative inside, and smooth where limbs join. */
+function manShape(u, v) {
+  const x = Math.abs(u);
+  const limb = (ax, ay, bx, by, r) => {
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - ax - dx * t, v - ay - dy * t) - r;
+  };
+  const join = (a, b) => { const k = 0.14, h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - (h * h * k) / 4; };
+  const head = Math.hypot(x, v - 1.42) - 0.32, body = limb(0, 0.62, 0, 0.92, 0.29);
+  return join(join(head, body), join(limb(0.05, 0.96, 0.58, 1.05, 0.15), limb(0.1, 0.55, 0.29, 0.18, 0.18)));
+}
+function manSurface() {
+  const z = MAN.T / 2, e = 1e-3;
+  const clamp = (f, u, v, m = 0) => {
+    for (let i = 0; i < 12; i++) {
+      const d = manShape(u, v) + m;
+      if (d <= 0) break;
+      const gx = (manShape(u + e, v) - manShape(u - e, v)) / (2 * e), gy = (manShape(u, v + e) - manShape(u, v - e)) / (2 * e), g = gx * gx + gy * gy || 1;
+      u -= ((d + 1e-4) * gx) / g; v -= ((d + 1e-4) * gy) / g;
+    }
+    return [u, v];
+  };
+  return {
+    type: 'man', pitch: MAN_PITCH, radius: MAN.base, top: MAN.top, topR: 0.2, midR: 0.74, midY: 1.1, floor: -0.09, grow: 0,
+    at: (f, u, v) => (f ? { p: [-u, v, -z], cls: 0, yaw: Math.PI } : { p: [u, v, z], cls: 0, yaw: 0 }),
+    scaleU: () => 1,
+    inside: (f, u, v, m = 0) => manShape(u, v) <= -m,
+    clamp,
+    shift: (f, u, v, dx, dy) => [u + dx, v + dy],
+    raycast(org, dir) {
+      if (dir[2] > -1e-5) return null; // edge-on or from behind: only the front takes decorations
+      const near = (z - org[2]) / dir[2], deep = (-z - org[2]) / dir[2];
+      // The flat front first, then the cut edge behind it, which counts as the nearest bit of the front.
+      for (let i = 0; i <= 10; i++) {
+        const t = near + ((deep - near) * i) / 10, u = org[0] + dir[0] * t, v = org[1] + dir[1] * t;
+        if (manShape(u, v) <= 0) { const q = i ? clamp(0, u, v, 0.005) : [u, v]; return { f: 0, u: q[0], v: q[1], t }; }
+      }
+      return null;
+    },
+  };
+}
+
+const makeSurface = (c) => (c.type === 'house' ? houseSurface() : c.type === 'man' ? manSurface() : cakeSurface(c.layers));
+
+return { makeSurface, frame, ANGLES, MAN, yawed, HOUSE, CAKE, manShape, CAKE_PITCH };
+})();
+
+// ===== model.js
+M['model.js'] = (() => {
+// A creation plus the list of drawable pieces worked out from it. This is the single source of
+// truth: the saved data is only (face, u, v) spots, and both views draw from `pieces`.
+const { INGREDIENTS, GROUND } = M['defs.js'];
+const { RID, rng } = M['palette.js'];
+const { makeSurface, frame, ANGLES, MAN } = M['surface.js'];
+
+const ICING_R = 0.044;
+const STEP = 0.03; // spacing of icing beads along a stroke
+const MAX_LIFT = 0.3; // clears a full-size piece (up to 0.17) sitting on another (up to 0.12)
+const TAU = Math.PI * 2;
+const r4 = (n) => Math.round(n * 1e4) / 1e4;
+
+// How far each piece keeps from the edge of its face, and the bumps it adds to the surface
+// (so that icing drapes over it and sprinkles land on top of it): [du, dv, radius, height, domed].
+const ring = (n, f) => Array.from({ length: n }, (_, i) => f(i / n));
+const PRETZEL = [];
+for (const a of [-0.165, 0, 0.165]) for (let b = -0.18; b <= 0.181; b += 0.045) PRETZEL.push([a, b, 0.03, 0.05, 0], [b, a, 0.03, 0.05, 0]);
+const SHAPE = {
+  gumdrop: { margin: 0.07, bumps: [[0, 0, 0.115, 0.165, 1]] },
+  cane: { margin: 0.13, bumps: [...ring(9, (t) => [0.07, -0.25 + t * 0.4, 0.04, 0.07, 1]), ...ring(6, (t) => [Math.cos(t * 3.5) * 0.085 - 0.015, 0.15 + Math.sin(t * 3.5) * 0.085, 0.04, 0.07, 1])] },
+  mint: { margin: 0.08, bumps: [[0, 0, 0.135, 0.06, 0]] },
+  mm: { margin: 0.06, bumps: [[0, 0, 0.09, 0.07, 1]] },
+  pretzel: { margin: 0.13, bumps: PRETZEL },
+  marsh: { margin: 0.07, bumps: [[0, 0, 0.1, 0.15, 0]] },
+  sprinkle: { margin: 0.02, bumps: [[0, 0, 0.02, 0.03, 0]] },
+  chip: { margin: 0.02, bumps: [[0, 0, 0.038, 0.055, 1]] },
+  candle: { margin: 0.07, bumps: [] },
+  strawberry: { margin: 0.07, bumps: [[0, 0, 0.1, 0.16, 1]] },
+  blueberry: { margin: 0.04, bumps: [[0, 0, 0.062, 0.1, 1]] },
+  raspberry: { margin: 0.05, bumps: [[0, 0, 0.08, 0.11, 1]] },
+  cherry: { margin: 0.06, bumps: [[0, 0, 0.088, 0.14, 1]] },
+  kiwi: { margin: 0.08, bumps: [[0, 0, 0.135, 0.04, 0]] },
+  icing: { margin: 0, bumps: [[0, 0, ICING_R, ICING_R, 1]] },
+};
+/** Pieces that only come in one color. */
+const FIXED_RAMP = { cane: 'red', mint: 'red', pretzel: 'pretzel', marsh: 'marsh', chip: 'choc', strawberry: 'red', blueberry: 'blueberry', raspberry: 'raspberry', cherry: 'cherry', kiwi: 'kiwi' };
+/** How far upright pieces stick up, for framing the picture. */
+const TALL = { candle: 0.56, cherry: 0.3, man: MAN.top * MAN.scale };
+const RAINBOW = ['red', 'orange', 'yellow', 'green', 'blue', 'violet', 'white'];
+
+/** Build the action for dropping an ingredient at a surface spot. The same seed gives the same result. */
+function makeAct(surf, kind, color, hit, seed) {
+  const def = INGREDIENTS[kind], rnd = rng(seed);
+  if (def.act === 'one') {
+    const m = SHAPE[kind === 'fruit' ? color : kind].margin;
+    let { f } = hit, [u, v] = surf.clamp(f, hit.u, hit.v, m);
+    if (kind === 'candle' && f === 0) { // candles only stand on top: use the rim right above the finger
+      const t = hit.u * TAU, r = surf.topR - m;
+      f = 1; u = Math.sin(t) * r; v = -Math.cos(t) * r;
+    }
+    const a = { k: kind, f, u: r4(u), v: r4(v) };
+    if (def.colors) a.c = color;
+    return a;
+  }
+  if (def.act === 'dust') return { k: kind, f: hit.f, u: r4(hit.u), v: r4(hit.v), seed: seed >>> 0 };
+  const n = 5 + Math.floor(rnd() * 6), m = SHAPE[kind].margin, pts = [];
+  const [cu, cv] = surf.clamp(hit.f, hit.u, hit.v, m);
+  const gap = kind === 'chip' ? 0.075 : 0.05;
+  for (let i = 0; i < n; i++) {
+    let best = [cu, cv], far = -1;
+    for (let tries = 0; tries < 24; tries++) {
+      const a = rnd() * TAU, d = 0.17 * Math.sqrt(rnd());
+      const q = surf.shift(hit.f, cu, cv, Math.cos(a) * d, Math.sin(a) * d);
+      if (!surf.inside(hit.f, q[0], q[1], m)) continue;
+      const near = Math.min(1, ...pts.map((p) => planar(surf, hit.f, p[1], p[2], q[0], q[1])));
+      if (near > far) { far = near; best = q; }
+      if (near >= gap) break;
+    }
+    const p = [hit.f, r4(best[0]), r4(best[1]), r4(rnd() * TAU)];
+    if (kind === 'sprinkle') p.push(color === 'rainbow' ? RAINBOW[Math.floor(rnd() * RAINBOW.length)] : color);
+    pts.push(p);
+  }
+  return def.colors ? { k: kind, c: color, pts } : { k: kind, pts };
+}
+
+const fnv = (s, h) => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+/** A short name for a man's decorations: the same decorations always get the same name. */
+const manKey = (acts) => { const s = JSON.stringify(acts); return 'm' + fnv(s, 2166136261) + fnv(s, 40389); };
+
+/** Stand a gingerbread man where the finger is: on a roof slope, or on the snow, facing the player. */
+function makeMan(surf, key, hit, ai) {
+  if (hit.f === 4 || hit.f === 5) { // both feet rest along the slope, so he looks straight out from it
+    const [u, v] = surf.clamp(hit.f, hit.u, hit.v, 0.1);
+    return { k: 'man', m: key, f: hit.f, u: r4(u), v: r4(v), yaw: hit.f === 4 ? ANGLES / 4 : (ANGLES * 3) / 4 };
+  }
+  const yaw = (ANGLES - ai) % ANGLES, s = surf.at(hit.f, hit.u, hit.v), n = hit.f === GROUND ? [0, 0, 0] : frame(s.cls, s.yaw).N;
+  const [u, v] = surf.standing(s.p[0] + n[0] * 0.25, s.p[2] + n[2] * 0.25, (yaw / ANGLES) * TAU); // dropped on a wall: in front of it
+  return { k: 'man', m: key, f: GROUND, u: r4(u), v: r4(v), yaw };
+}
+
+/** Distance along a face between two spots on it. */
+function planar(surf, f, u1, v1, u2, v2) {
+  let du = u2 - u1;
+  const s = surf.scaleU(f);
+  if (s !== 1) du -= Math.round(du);
+  return Math.hypot(du * s, v2 - v1);
+}
+
+class Model {
+  constructor(creation) {
+    this.data = creation;
+    this.surf = makeSurface(creation);
+    this.designs = new Map(); // gingerbread men seen so far: name -> their own Model
+    this.rebuild();
+  }
+
+  rebuild() {
+    this.grid = new Map();
+    this.pieces = [];
+    for (const a of this.data.acts) this.take(a);
+  }
+  take(act) {
+    const ps = this.derive(act);
+    for (const p of ps) this.pieces.push(p);
+    this.raise(ps);
+  }
+  add(act) {
+    if (act.k === 'man') (this.data.men ||= {})[act.m] = this.designs.get(act.m).data.acts;
+    this.data.acts.push(act);
+    this.take(act);
+  }
+  undo() { if (this.data.acts.pop()) { this.tidy(); this.rebuild(); } }
+  clear() { this.data.acts = []; this.tidy(); this.rebuild(); }
+  /** Forget men that are no longer in the scene, so saves stay small. */
+  tidy() {
+    if (!this.data.men) return;
+    const used = new Set(this.data.acts.map((a) => a.m));
+    for (const k of Object.keys(this.data.men)) if (!used.has(k)) delete this.data.men[k];
+    if (!Object.keys(this.data.men).length) delete this.data.men;
+  }
+  /** The decorated man behind a name. Pass his acts the first time. */
+  design(key, acts = this.data.men?.[key]) {
+    if (!this.designs.has(key)) this.designs.set(key, new Model({ type: 'man', acts: JSON.parse(JSON.stringify(acts)) }));
+    return this.designs.get(key);
+  }
+  get candles() { return this.pieces.filter((p) => p.k === 'candle'); }
+  /** [distance from the middle, height] of the top of every tall piece. */
+  tips() { return this.pieces.filter((p) => TALL[p.k]).map((p) => [Math.hypot(p.p[0], p.p[2]), p.p[1] + TALL[p.k]]); }
+
+  /** Height of whatever is already stuck on the surface at this spot. */
+  heightAt(f, u, v) {
+    const x = u * this.surf.scaleU(f);
+    const cell = this.grid.get(cellKey(f, x, v));
+    let h = 0;
+    if (cell) {
+      for (const b of cell) {
+        const d = Math.hypot(x - b[0], v - b[1]) / b[2];
+        if (d < 1) h = Math.max(h, b[3] + b[4] * (b[5] ? Math.sqrt(1 - d * d) : 1));
+      }
+    }
+    return Math.min(h, MAX_LIFT);
+  }
+  raise(ps) {
+    for (const p of ps) {
+      const shape = SHAPE[p.k];
+      if (!shape || p.f < 0) continue;
+      const s = this.surf.scaleU(p.f);
+      for (const [du, dv, r, h, dome] of shape.bumps) {
+        const x = p.u * s + du, y = p.v + dv;
+        const spots = [x];
+        if (s !== 1) { if (x - r < 0) spots.push(x + s); if (x + r > s) spots.push(x - s); }
+        for (const px of spots) {
+          const b = [px, y, r, p.h, h, dome];
+          for (let i = Math.floor((px - r) / CELL); i <= Math.floor((px + r) / CELL); i++) {
+            for (let j = Math.floor((y - r) / CELL); j <= Math.floor((y + r) / CELL); j++) {
+              const key = cellKey(p.f, i * CELL + CELL / 2, j * CELL + CELL / 2);
+              if (!this.grid.has(key)) this.grid.set(key, []);
+              this.grid.get(key).push(b);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  piece(k, ramp, f, u, v, h, extra) {
+    const s = this.surf.at(f, u, v), { N } = frame(s.cls, s.yaw);
+    return {
+      k, ramp: RID[ramp] || 0, f, u, v, h, cls: s.cls, yaw: s.yaw,
+      yi: ((Math.round((s.yaw / TAU) * ANGLES) % ANGLES) + ANGLES) % ANGLES,
+      p: [s.p[0] + N[0] * h, s.p[1] + N[1] * h, s.p[2] + N[2] * h], rot: 0, ...extra,
+    };
+  }
+
+  /** Work out the drawable pieces for one action, resting on everything placed before it. */
+  derive(act) {
+    const act_ = INGREDIENTS[act.k].act;
+    if (act_ === 'man') {
+      const yaw = (act.yaw / ANGLES) * TAU, q = this.piece('man', 'ginger', act.f, act.u, act.v, 0, { design: this.design(act.m) });
+      if (act.f !== GROUND) q.p[1] -= 0.035; // feet pressed into the slope
+      return [{ ...q, cls: 0, yaw, yi: act.yaw % ANGLES, f: -1 }];
+    }
+    if (act_ === 'one') {
+      const k = act.k === 'fruit' ? act.c : act.k;
+      return [this.piece(k, FIXED_RAMP[k] || act.c, act.f, act.u, act.v, Math.min(0.12, this.heightAt(act.f, act.u, act.v)))];
+    }
+    if (act_ === 'cluster') {
+      return act.pts.map(([f, u, v, rot, c]) => this.piece(act.k, c || FIXED_RAMP[act.k], f, u, v, this.heightAt(f, u, v), { rot }));
+    }
+    if (act_ === 'dust') {
+      const rnd = rng(act.seed), out = [];
+      for (let i = 0; i < 120; i++) {
+        const a = rnd() * TAU, d = 0.125 * Math.sqrt(-2 * Math.log(1 - rnd() * 0.97)), big = rnd() < 0.18;
+        const [u, v] = this.surf.shift(act.f, act.u, act.v, Math.cos(a) * d, Math.sin(a) * d);
+        if (this.surf.inside(act.f, u, v, 0.005)) out.push(this.piece('speck', 'snow', act.f, u, v, this.heightAt(act.f, u, v) + 0.004, { big }));
+      }
+      return out;
+    }
+    const out = [];
+    for (const seg of act.segs) {
+      const line = this.resample(seg);
+      const h = line.map((p) => this.heightAt(p.f, p.u, p.v));
+      line.forEach((p, i) => {
+        // Ease the height a little so icing drapes over bumps instead of jumping.
+        const lift = Math.max(h[i], ((h[i - 1] ?? h[i]) + (h[i + 1] ?? h[i])) / 2);
+        const q = this.piece('icing', act.c, p.f, p.u, p.v, lift, { first: i === 0, alt: i & 1 });
+        if (p.mix) { for (let j = 0; j < 3; j++) q.p[j] += p.mix[j]; q.f = -1; }
+        out.push(q);
+      });
+    }
+    return out;
+  }
+
+  /** Even beads along a stroke. Where a stroke turns a corner the gap is bridged in 3D. */
+  resample(seg) {
+    const S = this.surf, pt = (a) => ({ f: a[0], u: a[1], v: a[2], p: S.at(a[0], a[1], a[2]).p });
+    let prev = pt(seg[0]);
+    const out = [prev];
+    let need = STEP;
+    for (let i = 1; i < seg.length; i++) {
+      const next = pt(seg[i]);
+      const L = Math.hypot(next.p[0] - prev.p[0], next.p[1] - prev.p[1], next.p[2] - prev.p[2]);
+      if (L < 1e-6) continue;
+      let d = need;
+      for (; d <= L; d += STEP) {
+        const t = d / L;
+        if (next.f === prev.f) {
+          let du = next.u - prev.u;
+          if (S.scaleU(next.f) !== 1) du -= Math.round(du);
+          const [u, v] = S.shift(next.f, prev.u, prev.v, du * S.scaleU(next.f) * t, (next.v - prev.v) * t);
+          out.push(pt([next.f, u, v]));
+        } else {
+          const near = t < 0.5 ? prev : next;
+          out.push({ ...near, mix: near.p.map((c, j) => prev.p[j] + (next.p[j] - prev.p[j]) * t - c) });
+        }
+      }
+      need = d - L;
+      prev = next;
+    }
+    return out;
+  }
+}
+
+const CELL = 0.15;
+const cellKey = (f, x, y) => f * 1e6 + (Math.floor(x / CELL) + 200) * 1000 + Math.floor(y / CELL) + 200;
+
+/** Collects an icing stroke while the finger moves. */
+class Stroke {
+  constructor(color) { this.act = { k: 'icing', c: color, segs: [] }; this.last = null; }
+  point(surf, hit) {
+    if (!hit) { this.last = null; return; }
+    const p = surf.at(hit.f, hit.u, hit.v).p;
+    const pt = [hit.f, r4(hit.u), r4(hit.v)];
+    const d = this.last ? Math.hypot(p[0] - this.last[0], p[1] - this.last[1], p[2] - this.last[2]) : Infinity;
+    if (d < 0.014) return;
+    // A big jump means the finger crossed from one thing to something behind it: lift the piping bag.
+    if (d > 0.17) this.act.segs.push([pt]); else this.act.segs.at(-1).push(pt);
+    this.last = p;
+  }
+  get empty() { return !this.act.segs.length; }
+}
+
+return { Model, makeAct, makeMan, manKey, ICING_R, Stroke, FIXED_RAMP };
+})();
+
+// ===== meshes.js
+M['meshes.js'] = (() => {
+// Low-poly meshes and pixel textures, all made in code. The software renderer (2D decorating
+// view) and the WebGL showcase consume exactly the same triangles and textures.
+//
+// A texture texel is (ramp id, light offset). Ramp 0 means "keep the triangle's own color".
+const { RID, hash2 } = M['palette.js'];
+const { HOUSE, CAKE, MAN, manShape } = M['surface.js'];
+const { CAKE_FLAVORS, ICING_FLAVORS } = M['defs.js'];
+const { ICING_R } = M['model.js'];
+
+const TAU = Math.PI * 2;
+const BASE_TEX = 16; // texture ids from here up belong to the base mesh itself
+
+class Mesh {
+  constructor(gloss = 0) { this.p = []; this.n = []; this.t = []; this.c = []; this.x = []; this.gloss = gloss; this.textures = []; }
+  get count() { return this.c.length; }
+  tri(a, b, c, na, nb, nc, ramp, ta, tb, tc, tex = 0) {
+    this.p.push(...a, ...b, ...c);
+    this.n.push(...na, ...nb, ...nc);
+    if (ta) this.t.push(...ta, ...tb, ...tc); else this.t.push(0, 0, 0, 0, 0, 0);
+    this.c.push(ramp);
+    this.x.push(tex);
+  }
+  quad(a, b, c, d, n, ramp, uv, tex) {
+    const [ta, tb, tc, td] = uv || [];
+    this.tri(a, b, c, n, n, n, ramp, ta, tb, tc, tex);
+    this.tri(a, c, d, n, n, n, ramp, ta, tc, td, tex);
+  }
+  /** Spin a profile of [radius, z] around the local z axis. `color` picks a ramp per (segment, ring). */
+  lathe(prof, seg, color, smooth, tex = 0, planarR = 0) {
+    const fn = [];
+    for (let i = 0; i + 1 < prof.length; i++) {
+      const dr = prof[i + 1][0] - prof[i][0], dz = prof[i + 1][1] - prof[i][1], l = Math.hypot(dr, dz) || 1;
+      fn.push([dz / l, -dr / l]);
+    }
+    const nrm = (i, edge) => {
+      if (!smooth) return fn[edge];
+      const a = fn[Math.max(0, i - 1)], b = fn[Math.min(fn.length - 1, i)];
+      const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y) || 1;
+      return i === prof.length - 1 && prof[i][0] === 0 ? [0, 1] : [x / l, y / l];
+    };
+    for (let i = 0; i + 1 < prof.length; i++) {
+      for (let j = 0; j < seg; j++) {
+        const V = (pi, jj) => {
+          const a = (jj / seg) * TAU, c = Math.cos(a), s = Math.sin(a), n = nrm(pi, i), [r, z] = prof[pi];
+          return {
+            p: [c * r, s * r, z], n: [c * n[0], s * n[0], n[1]],
+            t: planarR ? [0.5 + (c * r) / planarR / 2, 0.5 + (s * r) / planarR / 2] : [(jj / seg) * 2, z * 6],
+          };
+        };
+        const a = V(i, j), b = V(i, j + 1), c = V(i + 1, j + 1), d = V(i + 1, j);
+        const ramp = typeof color === 'function' ? color(j, i) : color;
+        if (prof[i][0] > 0) this.tri(a.p, b.p, c.p, a.n, b.n, c.n, ramp, a.t, b.t, c.t, tex);
+        if (prof[i + 1][0] > 0) this.tri(a.p, c.p, d.p, a.n, c.n, d.n, ramp, a.t, c.t, d.t, tex);
+      }
+    }
+    return this;
+  }
+  box(x0, y0, z0, x1, y1, z1, ramp) {
+    const P = (x, y, z) => [x, y, z];
+    this.quad(P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), [0, 0, 1], ramp);
+    this.quad(P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1), [0, -1, 0], ramp);
+    this.quad(P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0), [0, 1, 0], ramp);
+    this.quad(P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1), [1, 0, 0], ramp);
+    this.quad(P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), P(x0, y0, z0), [-1, 0, 0], ramp);
+    return this;
+  }
+}
+
+function bake(w, h, fn) {
+  const t = { w, h, ramp: new Uint8Array(w * h), lev: new Float32Array(w * h) };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [r, l] = fn((x + 0.5) / w, (y + 0.5) / h, x, y);
+    t.ramp[y * w + x] = r; t.lev[y * w + x] = l;
+  }
+  return t;
+}
+
+// ---------------------------------------------------------------- decorations
+const MARK = ['11111', '10101', '10101', '10101']; // the little letter on a candy button
+const DECO_TEX = [
+  null,
+  bake(16, 16, (u, v, x, y) => { const h = hash2(x + 7, y); return [0, h < 0.16 ? 1.5 : h > 0.8 ? -0.9 : 0]; }), // sugar crystals
+  bake(20, 20, (u, v, x, y) => [MARK[12 - y]?.[x - 8] === '1' ? RID.white : 0, 0]),
+  bake(16, 16, (u, v, x, y) => [0, hash2(x, y + 40) < 0.12 ? -0.6 : 0]), // marshmallow fluff
+  bake(20, 16, (u, v, x, y) => (y < 14 && y % 4 === 1 && (x + (y >> 2) * 2) % 4 === 0 ? [RID.yellow, 0] : [0, 0])), // strawberry seeds
+  bake(16, 16, (u, v, x, y) => { const a = (x + ((y >> 2) & 1) * 2) % 4, b = y % 4; return [0, a === 0 || b === 0 ? -1.3 : a === 1 && b === 3 ? 1.2 : 0.2]; }), // raspberry beads
+  bake(26, 26, (u, v) => { // kiwi slice
+    const x = u * 2 - 1, y = v * 2 - 1, r = Math.hypot(x, y), a = (Math.atan2(y, x) / TAU) * 12;
+    if (r > 0.9) return [RID.brown, 0.4];
+    if (r < 0.24) return [RID.cream, 0];
+    if (r > 0.32 && r < 0.52 && Math.abs(a - Math.round(a)) < 0.2) return [RID.black, -1];
+    return [0, r < 0.55 ? 0.8 : -0.3];
+  }),
+];
+/** Deco textures that go round a piece twice. */
+const TILED = new Set([1, 3, 4, 5]);
+
+/** Thin stalk through a list of points in the local x-z plane. */
+function stalk(m, pts, r, ramp) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], C = [[-1, -1, 0, -1], [1, -1, 1, 0], [1, 1, 0, 1], [-1, 1, -1, 0]];
+    for (let k = 0; k < 4; k++) {
+      const [x0, y0, nx, ny] = C[k], [x1, y1] = C[(k + 1) % 4];
+      m.quad([ax + x0 * r, y0 * r, az], [ax + x1 * r, y1 * r, az], [bx + x1 * r, y1 * r, bz], [bx + x0 * r, y0 * r, bz], [nx, ny, 0], ramp);
+    }
+  }
+  return m;
+}
+
+const BUILD = {
+  candle: (r) => stalk(new Mesh(0.8).lathe([0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36].map((z) => [0.04, z]).concat([[0, 0.365]]), 8, (j, i) => ((j + i * 2) % 8 < 4 ? r : r === RID.white ? RID.snow : RID.white), false), [[0, 0.36], [0, 0.41]], 0.008, RID.black),
+  // Three shapes that the showcase flips between, so the flame flickers.
+  flame: (r, pose) => {
+    const top = [0.58, 0.55, 0.6][pose], lean = [0, 0.1, -0.08][pose], m = new Mesh(0).lathe([[0.008, 0.385], [0.036, 0.43], [0.028, 0.48], [0, top]], 6, (j, i) => (i < 2 ? RID.flame : RID.flameTip), true);
+    for (let i = 0; i < m.p.length; i += 3) m.p[i] += Math.max(0, m.p[i + 2] - 0.43) * lean * 2;
+    return m;
+  },
+  strawberry: (r) => {
+    const m = new Mesh(1).lathe([[0.06, 0.005], [0.1, 0.035], [0.1, 0.07], [0.07, 0.125], [0.03, 0.158], [0, 0.165]], 10, r, true, 4);
+    for (let k = 0; k < 6; k++) { // leaves peeking out underneath
+      const a = (k / 6) * TAU, P = (d, q, z) => [Math.cos(a + q) * d, Math.sin(a + q) * d, z], n = [Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.7];
+      m.tri(P(0.09, -0.4, 0.014), P(0.15, 0, 0.006), P(0.09, 0.4, 0.014), n, n, n, RID.green);
+    }
+    return m;
+  },
+  blueberry: (r) => new Mesh(0.9).lathe([[0.03, 0], [0.058, 0.02], [0.063, 0.05], [0.048, 0.085], [0.03, 0.1], [0.022, 0.086], [0, 0.08]], 9, (j, i) => (i > 3 ? RID.indigo : r), true),
+  raspberry: (r) => new Mesh(0.8).lathe([[0.065, 0], [0.083, 0.03], [0.075, 0.07], [0.045, 0.105], [0, 0.118]], 10, r, true, 5),
+  cherry: (r) => stalk(new Mesh(2.4).lathe([[0.03, 0], [0.074, 0.022], [0.088, 0.07], [0.072, 0.118], [0.035, 0.138], [0, 0.128]], 10, r, true), [[0, 0.12], [0.015, 0.19], [0.05, 0.25], [0.1, 0.29]], 0.011, RID.green),
+  kiwi: (r) => new Mesh(0.7).lathe([[0.13, 0], [0.135, 0.015], [0.13, 0.036], [0, 0.04]], 14, (j, i) => (i < 2 ? RID.brown : r), false, 6, 0.13),
+  gumdrop: (r) => new Mesh(0.6).lathe([[0.112, 0], [0.11, 0.05], [0.094, 0.11], [0.06, 0.152], [0, 0.165]], 10, r, true, 1),
+  mm: (r) => new Mesh(2.2).lathe([[0.06, 0], [0.09, 0.028], [0.087, 0.044], [0.058, 0.066], [0, 0.074]], 12, r, true, 2, 0.12),
+  marsh: (r) => new Mesh(0).lathe([[0.092, 0], [0.1, 0.02], [0.1, 0.125], [0.08, 0.15], [0, 0.152]], 10, r, false, 3),
+  mint: () => new Mesh(1.4).lathe([[0.12, 0], [0.135, 0.018], [0.135, 0.042], [0.1, 0.06], [0.05, 0.064], [0, 0.065]], 20, (j, i) => ((j + i * 1 + 20) % 4 < 2 ? RID.red : RID.white), false),
+  chip: (r) => new Mesh(1.2).lathe([[0.038, 0], [0.034, 0.02], [0.014, 0.042], [0, 0.058]], 7, r, true),
+  icing: (r, big) => {
+    const k = big ? ICING_R : ICING_R * 0.86;
+    return new Mesh(1.6).lathe([[k, 0], [k * 0.9, k * 0.5], [k * 0.55, k * 0.87], [0, k]], 8, r, true);
+  },
+  sprinkle: (r) => {
+    const m = new Mesh(0.8), w = 0.0155, l = 0.042, z = 0.028;
+    m.quad([-l, -w, z], [l, -w, z], [l, w, z], [-l, w, z], [0, 0, 1], r);
+    m.quad([-l, -w, 0], [l, -w, 0], [l, -w, z], [-l, -w, z], [0, -1, 0], r);
+    m.quad([-l, w, z], [l, w, z], [l, w, 0], [-l, w, 0], [0, 1, 0], r);
+    m.quad([l, -w, 0], [l, w, 0], [l, w, z], [l, -w, z], [1, 0, 0], r);
+    m.quad([-l, -w, z], [-l, w, z], [-l, w, 0], [-l, -w, 0], [-1, 0, 0], r);
+    return m;
+  },
+  pretzel: (r) => {
+    const m = new Mesh(0.8), L = 0.2, w = 0.023;
+    for (const a of [-0.165, 0, 0.165]) {
+      m.box(a - w, -L, 0, a + w, L, 0.042, r);
+      m.box(-L, a - w, 0.012, L, a + w, 0.058, r);
+    }
+    for (const [x, y] of [[-0.165, 0.08], [0.08, 0.165], [0, -0.08], [0.165, -0.08], [-0.08, -0.165], [-0.08, 0], [0.165, 0.09]]) {
+      m.box(x - 0.012, y - 0.012, 0.04, x + 0.012, y + 0.012, 0.07, RID.white);
+    }
+    return m;
+  },
+  cane: () => {
+    const m = new Mesh(1.6), R = 0.04, K = 0.085, SIDES = 7, path = [];
+    for (let i = 0; i <= 9; i++) path.push([0.07, -0.25 + (i / 9) * 0.4, 0, 1]);
+    for (let i = 1; i <= 7; i++) { const a = (i / 7) * 3.5; path.push([Math.cos(a) * K - 0.015, 0.15 + Math.sin(a) * K, -Math.sin(a), Math.cos(a)]); }
+    const V = (i, j) => {
+      const [x, y, tx, ty] = path[i], a = (j / SIDES) * TAU, c = Math.cos(a), s = Math.sin(a), n = [ty * c, -tx * c, s];
+      return { p: [x + n[0] * R, y + n[1] * R, R + n[2] * R], n };
+    };
+    for (let i = 0; i + 1 < path.length; i++) for (let j = 0; j < SIDES; j++) {
+      const a = V(i, j), b = V(i, j + 1), c = V(i + 1, j + 1), d = V(i + 1, j);
+      const ramp = Math.floor((i * 2 + (j % SIDES) * 0.6) / 2) % 2 ? RID.white : RID.red;
+      m.tri(a.p, b.p, c.p, a.n, b.n, c.n, ramp);
+      m.tri(a.p, c.p, d.p, a.n, c.n, d.n, ramp);
+    }
+    for (const [i, s] of [[0, -1], [path.length - 1, 1]]) { // rounded-off ends
+      const [x, y, tx, ty] = path[i], n = [tx * s, ty * s, 0];
+      for (let j = 0; j < SIDES; j++) m.tri([x, y, R], V(i, j).p, V(i, j + 1).p, n, n, n, i ? RID.white : RID.red);
+    }
+    return m;
+  },
+};
+const cache = new Map();
+/** Mesh of one piece in its local frame: x = U, y = V, z = out of the surface. */
+function decoMesh(kind, ramp, alt = 0) {
+  const key = kind + ramp + '/' + alt;
+  if (!cache.has(key)) cache.set(key, BUILD[kind](ramp, alt));
+  return cache.get(key);
+}
+
+// ---------------------------------------------------------------- the house
+const crumbs = (x, y, seed) => {
+  const h = hash2(x + seed * 91, y + seed * 37), big = hash2((x >> 2) + seed * 13, (y >> 2) + 9);
+  return (h < 0.05 ? -1.1 : h > 0.95 ? 0.7 : 0) + (big - 0.5) * 0.5;
+};
+const box = (u, v, cx, cy, w, h) => Math.max(Math.abs(u - cx) - w, Math.abs(v - cy) - h);
+const arch = (u, v, cx, w, top) => (v > top ? Math.hypot(u - cx, v - top) - w : Math.abs(u - cx) - w);
+
+function windowPane(u, v, cx, cy, d, frame = 0.035) {
+  // d: signed distance to the pane's edge. Returns a texel, or null outside the window.
+  if (d > frame) return null;
+  if (d > 0) return [RID.crust, v > cy && u < cx ? 0.9 : 0.2];
+  if (Math.abs(u - cx) < 0.014 || Math.abs(v - cy) < 0.014) return [RID.crust, 0.4];
+  return [RID.glow, 0.9 + (v - cy) * 2 - (d > -0.03 ? 0.8 : 0)];
+}
+const WALL = {
+  front(u, v) {
+    const d = arch(u, v, 0, 0.17, 0.36);
+    if (d < 0.035) {
+      if (d > 0) return [RID.crust, u < 0 ? 1 : 0.3];
+      if (Math.hypot(u - 0.1, v - 0.25) < 0.026) return [RID.glow, 1.2];
+      const plank = Math.abs(((u + 0.17) / 0.085) % 1 - 0.5) > 0.4;
+      return [RID.roof, plank ? -1.3 : -0.2 - (d > -0.03 ? 0.7 : 0)];
+    }
+    return windowPane(u, v, 0, 1.12, Math.hypot(u, v - 1.12) - 0.12);
+  },
+  back(u, v) {
+    return windowPane(u, v, 0, 0.5, v > 0.5 ? arch(u, v, 0, 0.2, 0.56) : Math.max(Math.abs(u) - 0.2, 0.28 - v))
+      || windowPane(u, v, 0, 1.12, Math.hypot(u, v - 1.12) - 0.1);
+  },
+  side(u, v) {
+    const cx = u < 0 ? -0.42 : 0.42;
+    return windowPane(u, v, cx, 0.46, box(u, v, cx, 0.46, 0.15, 0.17));
+  },
+};
+
+function houseMesh(S, dens) {
+  const m = new Mesh(0), { W, D, H, R, base } = HOUSE, T = (w, h, fn) => {
+    m.textures.push(bake(Math.max(1, Math.round(w * dens)), Math.max(1, Math.round(h * dens)), fn));
+    return BASE_TEX + m.textures.length - 1;
+  };
+  const gableTop = (u) => H + R * (1 - Math.abs(u) / W);
+  const wall = (kind, seed) => (tu, tv, x, y) => {
+    const gable = kind !== 'side', w = gable ? W : D, h = gable ? H + R : H;
+    const u = (tu * 2 - 1) * w, v = tv * h;
+    const eave = gable ? (gableTop(u) - v) * 0.7 : H - v;
+    const shade = -Math.max(0, 1 - eave / 0.2) * 1.5 - Math.max(0, 1 - v / 0.22) * 0.7;
+    const hit = WALL[kind](u, v);
+    if (hit) return [hit[0], hit[1] + shade * 0.5];
+    return [RID.ginger, crumbs(x, y, seed) + shade - (w - Math.abs(u) < 0.03 ? 0.8 : 0)];
+  };
+  const tf = T(2 * W, H + R, wall('front', 1)), tb = T(2 * W, H + R, wall('back', 2));
+  const ts = [T(2 * D, H, wall('side', 3)), T(2 * D, H, wall('side', 4))];
+  S.faces.slice(0, 4).forEach((F, f) => {
+    const gable = !(f & 1), w = gable ? W : D, h = gable ? H + R : H;
+    const P = ([u, v]) => [0, 1, 2].map((i) => F.O[i] + F.U[i] * u + F.V[i] * v);
+    const uv = ([u, v]) => [(u / w + 1) / 2, v / h], tex = gable ? (f ? tb : tf) : ts[f >> 1];
+    for (let i = 1; i + 1 < F.poly.length; i++) {
+      const q = [F.poly[0], F.poly[i], F.poly[i + 1]];
+      m.tri(...q.map(P), F.N, F.N, F.N, RID.ginger, ...q.map(uv), tex);
+    }
+  });
+  const { inner, outer, ridge, slopeLen: L, zr } = S;
+  const roofTex = (seed) => (tu, tv, x, y) => {
+    const u = (tu * 2 - 1) * zr, v = tv * L, row = Math.floor(v / 0.19), k = v / 0.19 - row;
+    const cu = ((u / 0.19 + (row & 1) * 0.5) % 1 + 1) % 1 - 0.5;
+    const line = Math.abs(k - (0.14 + cu * cu * 1.3)) < 0.07;
+    const edge = Math.min(zr - Math.abs(u), v) < 0.03;
+    return [RID.roof, crumbs(x, y, seed) + (line ? -0.8 : 0.1) + (edge ? 0.7 : 0) + (L - v < 0.03 ? 0.6 : 0)];
+  };
+  for (const f of [4, 5]) {
+    const F = S.faces[f], P = (u, v) => [0, 1, 2].map((i) => F.O[i] + F.U[i] * u + F.V[i] * v), s = f === 4 ? 1 : -1;
+    m.quad(P(-zr, 0), P(zr, 0), P(zr, L), P(-zr, L), F.N, RID.roof, [[0, 0], [1, 0], [1, 1], [0, 1]], T(2 * zr, L, roofTex(f)));
+    for (const z of [zr, -zr]) {
+      m.quad([s * inner[0], inner[1], z], [s * outer[0], outer[1], z], [0, ridge, z], [0, H + R, z], [0, 0, Math.sign(z)], RID.crust);
+    }
+    m.quad([s * inner[0], inner[1], zr], [s * inner[0], inner[1], -zr], [s * outer[0], outer[1], -zr], [s * outer[0], outer[1], zr], [s * 0.7, -0.7, 0], RID.crust);
+  }
+  disc(m, base, 0, T(2 * base, 2 * base, (tu, tv, x, y) => {
+    const u = (tu * 2 - 1) * base, v = (tv * 2 - 1) * base;
+    const d = Math.max(Math.abs(u) - W, Math.abs(v) - D);
+    return [RID.snow, (hash2(x, y) < 0.05 ? -0.6 : 0) - Math.max(0, 1 - Math.max(0, d) / 0.22) * 1.8 + (Math.sin(u * 7) + Math.cos(v * 6)) * 0.2];
+  }), RID.snow);
+  rim(m, base, -0.09, 0, RID.wood, 0);
+  return m;
+}
+
+function disc(m, r, y, tex, ramp) {
+  const n = 40, V = (j) => { const a = (j / n) * TAU; return [Math.sin(a) * r, y, Math.cos(a) * r]; };
+  const uv = (p) => [(p[0] / r + 1) / 2, (-p[2] / r + 1) / 2], c = [0, y, 0], N = [0, 1, 0];
+  for (let j = 0; j < n; j++) { const a = V(j), b = V(j + 1); m.tri(c, a, b, N, N, N, ramp, uv(c), uv(a), uv(b), tex); }
+}
+function rim(m, r, y0, y1, ramp, tex, n = 40, r1 = r) {
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * TAU, b = ((j + 1) / n) * TAU;
+    const na = [Math.sin(a), 0, Math.cos(a)], nb = [Math.sin(b), 0, Math.cos(b)];
+    const P = (q, y, rr) => [q[0] * rr, y, q[2] * rr];
+    const ta = j / n, tb = (j + 1) / n;
+    m.tri(P(na, y0, r), P(nb, y0, r), P(nb, y1, r1), na, nb, nb, ramp, [ta, 0], [tb, 0], [tb, 1], tex);
+    m.tri(P(na, y0, r), P(nb, y1, r1), P(na, y1, r1), na, nb, na, ramp, [ta, 0], [tb, 1], [ta, 1], tex);
+  }
+}
+
+// ---------------------------------------------------------------- the gingerbread man
+/** Walk round the cookie's edge, counter-clockwise from the top of the head. */
+function manOutline(stride) {
+  const grad = (u, v) => { const e = 1e-3, x = manShape(u + e, v) - manShape(u - e, v), y = manShape(u, v + e) - manShape(u, v - e), l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  const settle = (u, v) => { for (let i = 0; i < 6; i++) { const d = manShape(u, v), [x, y] = grad(u, v); u -= x * d; v -= y * d; } return [u, v]; };
+  const out = [settle(0, MAN.top)];
+  for (let i = 0; i < 400; i++) {
+    const [u, v] = out.at(-1), [x, y] = grad(u, v), q = settle(u - y * stride, v + x * stride);
+    if (i > 8 && Math.hypot(q[0] - out[0][0], q[1] - out[0][1]) < stride * 0.7) break;
+    out.push(q);
+  }
+  return out.map(([u, v]) => ({ u, v, n: grad(u, v) }));
+}
+/** Cut a counter-clockwise outline into triangles by snipping off corners. */
+function earClip(P) {
+  const side = (a, b, c) => (b.u - a.u) * (c.v - a.v) - (b.v - a.v) * (c.u - a.u), left = P.slice(), out = [];
+  while (left.length > 3) {
+    const n = left.length;
+    let cut = -1, best = -1;
+    for (let i = 0; i < n; i++) {
+      const a = left[(i + n - 1) % n], b = left[i], c = left[(i + 1) % n], area = side(a, b, c);
+      if (area <= 1e-9 || left.some((q) => q !== a && q !== b && q !== c && side(a, b, q) >= 0 && side(b, c, q) >= 0 && side(c, a, q) >= 0)) continue;
+      const score = area / (Math.hypot(c.u - a.u, c.v - a.v) ** 2 + 0.01); // prefer fat triangles
+      if (score > best) { best = score; cut = i; }
+    }
+    if (cut < 0) break;
+    out.push([left[(cut + n - 1) % n], left[cut], left[(cut + 1) % n]]);
+    left.splice(cut, 1);
+  }
+  out.push(left.slice(0, 3));
+  return out;
+}
+let cookie = null;
+const manBakes = new Map();
+/** `bare` is the cookie alone, for standing in a house scene. */
+function manMesh(dens, bare) {
+  cookie ||= { edge: manOutline(0.075) };
+  cookie.tris ||= earClip(cookie.edge);
+  const key = dens.toFixed(2);
+  if (!manBakes.has(key)) {
+    if (manBakes.size > 12) manBakes.clear();
+    manBakes.set(key, [7, 8].map((seed) => bake(Math.max(1, Math.round(1.6 * dens)), Math.max(1, Math.round(1.8 * dens)), (tu, tv, x, y) => {
+      const d = manShape((tu - 0.5) * 1.6, tv * 1.8);
+      return [RID.ginger, crumbs(x, y, seed) + (d > -0.035 ? -1 : d > -0.075 ? 0.6 : 0)];
+    })));
+  }
+  const m = new Mesh(0), z = MAN.T / 2, uv = (p) => [p.u / 1.6 + 0.5, p.v / 1.8];
+  m.textures.push(...manBakes.get(key));
+  for (const [a, b, c] of cookie.tris) {
+    m.tri([a.u, a.v, z], [b.u, b.v, z], [c.u, c.v, z], [0, 0, 1], [0, 0, 1], [0, 0, 1], RID.ginger, uv(a), uv(b), uv(c), BASE_TEX);
+    m.tri([-a.u, a.v, -z], [-b.u, b.v, -z], [-c.u, c.v, -z], [0, 0, -1], [0, 0, -1], [0, 0, -1], RID.ginger, uv(a), uv(b), uv(c), BASE_TEX + 1);
+  }
+  cookie.edge.forEach((a, i) => {
+    const b = cookie.edge[(i + 1) % cookie.edge.length], A = [...a.n, 0], B = [...b.n, 0], P = (q, w) => [q.u, q.v, w];
+    m.tri(P(a, z), P(a, -z), P(b, -z), A, A, B, RID.crust);
+    m.tri(P(a, z), P(b, -z), P(b, z), A, B, B, RID.crust);
+  });
+  if (bare) return m;
+  const r = MAN.base;
+  m.textures.push(bake(Math.round(2 * r * dens), Math.round(2 * r * dens), (tu, tv, x, y) => {
+    const u = Math.abs(tu * 2 - 1) * r, v = (tv * 2 - 1) * r, d = Math.hypot(Math.max(0, u - 0.36), Math.max(0, Math.abs(v) - z));
+    return [RID.snow, (hash2(x, y) < 0.05 ? -0.6 : 0) - Math.max(0, 1 - d / 0.2) * 1.6];
+  }));
+  disc(m, r, 0, BASE_TEX + 2, RID.snow);
+  rim(m, r, -0.09, 0, RID.wood, 0);
+  return m;
+}
+
+// ---------------------------------------------------------------- the cake
+/** `bare` leaves the plate off; an empty stack is just the plate. */
+function cakeMesh(layers, dens, bare) {
+  const m = new Mesh(0), { plate } = CAKE, T = (w, h, fn) => {
+    m.textures.push(bake(Math.max(1, Math.round(w * dens)), Math.max(1, Math.round(h * dens)), fn));
+    return BASE_TEX + m.textures.length - 1;
+  };
+  if (layers.length) cakeBody(m, layers, T);
+  if (bare) return m;
+  disc(m, plate, -0.02, T(2 * plate, 2 * plate, (tu, tv) => {
+    const r = Math.hypot(tu * 2 - 1, tv * 2 - 1) * plate;
+    return r > plate - 0.05 ? [RID.glow, -0.6] : [RID.white, -0.4 - (layers.length ? Math.max(0, 1 - Math.max(0, r - CAKE.R) / 0.14) * 1.8 : 0)];
+  }), RID.white);
+  rim(m, plate * 0.8, -0.1, -0.02, RID.white, 0, 40, plate);
+  return m;
+}
+function cakeBody(m, layers, T) {
+  const { R, layer: LH } = CAKE, H = layers.length * LH, last = layers.length - 1;
+  const icing = layers.map((l) => RID[ICING_FLAVORS[l.icing].ramp]), body = layers.map((l) => RID[CAKE_FLAVORS[l.cake].ramp]);
+  const cover = layers.map((l) => (l.side ? RID[ICING_FLAVORS[l.side].ramp] : 0));
+  rim(m, R, 0, H, body[0], T(TAU * R, H, (tu, tv, x, y) => {
+    const v = tv * H, i = Math.min(last, Math.floor(v / LH)), k = v - i * LH, a = tu * TAU;
+    if (cover[i]) { // iced all the way round, with a thin rim of the top icing and soft knife marks
+      if (LH - k < 0.045) return [icing[i], LH - k < 0.02 ? 0.7 : -0.5];
+      const mark = Math.sin(k * 75 + Math.sin(a * 5 + i) * 1.6);
+      return [cover[i], (mark > 0.8 ? 0.5 : mark < -0.85 ? -0.7 : 0) - Math.max(0, 1 - k / 0.03)];
+    }
+    const drip = 0.1 + 0.045 * Math.sin(a * 11 + i * 2.1) + 0.03 * Math.sin(a * 17 + i * 5) + 0.02 * Math.sin(a * 29 + i);
+    const below = k - (LH - drip);
+    if (below > 0) return [icing[i], (LH - k < 0.025 ? 0.7 : 0) - (below < 0.022 ? 1 : 0)];
+    const h = hash2(x + i * 50, y);
+    return [body[i], (h < 0.1 ? -1 : h > 0.93 ? 0.8 : 0) - (below > -0.03 ? 1 : 0) - Math.max(0, 1 - k / 0.05)];
+  }));
+  disc(m, R, H, T(2 * R, 2 * R, (tu, tv) => {
+    const u = tu * 2 - 1, v = tv * 2 - 1, r = Math.hypot(u, v), swirl = Math.sin(r * 26 + Math.atan2(v, u));
+    return [icing[last], (swirl > 0.75 ? -0.7 : swirl < -0.8 ? 0.5 : 0) - (r > 0.95 ? -0.2 : 0.3)];
+  }), icing[last]);
+}
+
+const baseMesh = (S, dens) => (S.type === 'man' ? manMesh(dens, S.bare) : S.type === 'house' ? houseMesh(S, dens) : cakeMesh(S.layers, dens, S.bare));
+
+/** The showcase stand: candy-striped drum with a snowy top. */
+function pedestalMesh(top, r, dens) {
+  const m = new Mesh(0), T = (w, h, fn) => { m.textures.push(bake(Math.round(w * dens), Math.round(h * dens), fn)); return BASE_TEX + m.textures.length - 1; };
+  const r1 = r + 0.16, r2 = r + 0.34;
+  const cap = T(2 * r1, 2 * r1, (u, v, x, y) => [RID.snow, (hash2(x, y) < 0.06 ? -0.7 : 0) - (Math.hypot(u * 2 - 1, v * 2 - 1) * r1 < r + 0.06 ? 1.4 : 0)]);
+  disc(m, r1, top, cap, RID.snow);
+  rim(m, r1, top - 0.34, top, RID.red, T(TAU * r1, 0.34, (u, v, x, y) => {
+    const drip = 0.7 + 0.12 * Math.sin(u * TAU * 13) + 0.08 * Math.sin(u * TAU * 23);
+    if (v > drip) return [RID.snow, 0.4];
+    return [((u * 32 + v * 0.9) % 2 + 2) % 2 < 1 ? RID.red : RID.white, v > drip - 0.1 ? -1.2 : 0];
+  }));
+  disc(m, r2, top - 0.34, T(2 * r2, 2 * r2, (u, v) => [RID.stone, 0.4 - (Math.hypot(u * 2 - 1, v * 2 - 1) * r2 < r1 + 0.06 ? 1.6 : 0)]), RID.stone);
+  rim(m, r2, top - 1.5, top - 0.34, RID.stone, T(TAU * r2, 1.16, (u, v, x, y) => {
+    const row = Math.floor(v * 5), b = (u * 28 + (row & 1) * 0.5) % 1;
+    return [RID.stone, (v * 5 - row < 0.14 || b < 0.1 ? -1.1 : 0) + (hash2(x, y) < 0.1 ? -0.5 : 0) + (hash2(Math.floor(u * 28 + (row & 1) * 0.5), row) - 0.5) * 0.8];
+  }));
+  return m;
+}
+
+return { decoMesh, baseMesh, DECO_TEX, BASE_TEX, bake, manMesh, pedestalMesh, TILED };
+})();
+
+// ===== soft.js
+M['soft.js'] = (() => {
+// Software pixel renderer for the 2D decorating view. The base is drawn once per rotation angle
+// and kept; every decoration becomes a small cached sprite (one per kind, color and facing) with
+// its own depth, so pieces foreshorten on angled faces and vanish behind the item.
+const { PAL32, LEVELS, RID, step, lightLevel } = M['palette.js'];
+const { ANGLES, MAN, frame, yawed } = M['surface.js'];
+const { decoMesh, baseMesh, DECO_TEX, BASE_TEX } = M['meshes.js'];
+
+const TAU = Math.PI * 2;
+const angleOf = (ai) => (ai / ANGLES) * TAU;
+const KINDS = ['speck', 'icing', 'gumdrop', 'cane', 'mint', 'mm', 'pretzel', 'marsh', 'sprinkle', 'chip', 'candle', 'flame', 'strawberry', 'blueberry', 'raspberry', 'cherry', 'kiwi'];
+
+class Buf {
+  constructor(w, h) { this.w = w; this.h = h; this.col = new Uint32Array(w * h); this.dep = new Float32Array(w * h).fill(-1e9); }
+  clear() { this.col.fill(0); this.dep.fill(-1e9); }
+  copy(b) { this.col.set(b.col); this.dep.set(b.dep); }
+}
+
+/** Draw a mesh. `M` holds the local axes and origin in turned-item space; pitch is applied here. */
+function raster(buf, mesh, M, scale, ox, oy, pitch) {
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), { w, h, col, dep } = buf, { p, n, t, c, x: tx } = mesh;
+  const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0], L = [0, 0, 0], { U, V, N, O } = M;
+  for (let i = 0; i < c.length; i++) {
+    for (let k = 0; k < 3; k++) {
+      const j = i * 9 + k * 3, a = p[j], b = p[j + 1], d = p[j + 2];
+      const x = O[0] + U[0] * a + V[0] * b + N[0] * d, y = O[1] + U[1] * a + V[1] * b + N[1] * d, z = O[2] + U[2] * a + V[2] * b + N[2] * d;
+      X[k] = ox + x * scale; Y[k] = oy - (y * cp - z * sp) * scale; Z[k] = y * sp + z * cp;
+      const e = n[j], f = n[j + 1], g = n[j + 2];
+      L[k] = lightLevel(U[0] * e + V[0] * f + N[0] * g, U[1] * e + V[1] * f + N[1] * g, U[2] * e + V[2] * f + N[2] * g, mesh.gloss);
+    }
+    const area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
+    if (Math.abs(area) < 1e-6) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(X[0], X[1], X[2]))), x1 = Math.min(w - 1, Math.ceil(Math.max(X[0], X[1], X[2])));
+    const y0 = Math.max(0, Math.floor(Math.min(Y[0], Y[1], Y[2]))), y1 = Math.min(h - 1, Math.ceil(Math.max(Y[0], Y[1], Y[2])));
+    const T = tx[i] >= BASE_TEX ? mesh.textures[tx[i] - BASE_TEX] : DECO_TEX[tx[i]], q = i * 6;
+    for (let y = y0; y <= y1; y++) {
+      const py = y + 0.5;
+      for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5;
+        const b1 = ((px - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (py - Y[0])) / area;
+        if (b1 < -1e-6) continue;
+        const b2 = ((X[1] - X[0]) * (py - Y[0]) - (px - X[0]) * (Y[1] - Y[0])) / area;
+        const b0 = 1 - b1 - b2;
+        if (b2 < -1e-6 || b0 < -1e-6) continue;
+        const z = b0 * Z[0] + b1 * Z[1] + b2 * Z[2], at = y * w + x;
+        if (z <= dep[at]) continue;
+        let r = c[i], l = b0 * L[0] + b1 * L[1] + b2 * L[2];
+        if (T) {
+          const s = wrap(b0 * t[q] + b1 * t[q + 2] + b2 * t[q + 4], T.w), v = wrap(b0 * t[q + 1] + b1 * t[q + 3] + b2 * t[q + 5], T.h), k = v * T.w + s;
+          if (T.ramp[k]) r = T.ramp[k];
+          l += T.lev[k];
+        }
+        dep[at] = z;
+        col[at] = PAL32[r * LEVELS + step(l, x, y)];
+      }
+    }
+  }
+}
+function wrap(u, n) {
+  const i = Math.floor(u * n);
+  if (u >= 0 && u <= 1) return i === n ? n - 1 : i; // edges belong to the nearest texel
+  return ((i % n) + n) % n;
+}
+
+const sprites = new Map(); // scale+pitch -> Map of sprites
+function spriteSet(scale, pitch) {
+  const key = scale.toFixed(3) + '/' + pitch;
+  let s = sprites.get(key);
+  if (!s) { if (sprites.size > 24) sprites.clear(); sprites.set(key, s = new Map()); }
+  if (s.size > 9000) s.clear();
+  return s;
+}
+const REACH = { icing: 0.07, gumdrop: 0.19, cane: 0.36, mint: 0.17, mm: 0.12, pretzel: 0.3, marsh: 0.19, sprinkle: 0.07, chip: 0.08, candle: 0.43, flame: 0.62, strawberry: 0.2, blueberry: 0.13, raspberry: 0.15, cherry: 0.32, kiwi: 0.16 };
+
+function makeSprite(kind, ramp, cls, yi, rot, alt, scale, pitch) {
+  const half = Math.ceil(REACH[kind] * scale) + 2, size = half * 2 + 1, buf = new Buf(size, size);
+  const F = frame(cls, angleOf(yi));
+  let { U, V } = F;
+  if (rot) {
+    const a = (rot / 16) * TAU, c = Math.cos(a), s = Math.sin(a), u = U, v = V;
+    U = u.map((q, i) => q * c + v[i] * s); V = v.map((q, i) => q * c - u[i] * s);
+  }
+  raster(buf, decoMesh(kind, ramp, alt), { U, V, N: F.N, O: [0, 0, 0] }, scale, half + 0.5, half + 0.5, pitch);
+  if (kind !== 'sprinkle' && kind !== 'flame') { // dark outline, set slightly back so that overlapping pieces merge cleanly
+    const { col, dep } = buf, dark = PAL32[ramp * LEVELS + (kind === 'icing' ? 1 : 0)], edge = [];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      if (col[i]) continue;
+      let d = -1e9;
+      if (x && col[i - 1]) d = Math.max(d, dep[i - 1]);
+      if (x < size - 1 && col[i + 1]) d = Math.max(d, dep[i + 1]);
+      if (y && col[i - size]) d = Math.max(d, dep[i - size]);
+      if (y < size - 1 && col[i + size]) d = Math.max(d, dep[i + size]);
+      if (d > -1e8) edge.push([i, d]);
+    }
+    for (const [i, d] of edge) { col[i] = dark; dep[i] = d - (kind === 'icing' ? 0.03 : 0.012); }
+  }
+  // Trim to the used pixels so drawing stays cheap.
+  let a = size, b = 0, t = size, u = 0;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (buf.col[y * size + x]) { a = Math.min(a, x); b = Math.max(b, x); t = Math.min(t, y); u = Math.max(u, y); }
+  if (b < a) return { w: 0, h: 0, ox: 0, oy: 0, col: buf.col, dep: buf.dep };
+  const s = new Buf(b - a + 1, u - t + 1);
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) { s.col[y * s.w + x] = buf.col[(y + t) * size + x + a]; s.dep[y * s.w + x] = buf.dep[(y + t) * size + x + a]; }
+  s.ox = a - half; s.oy = t - half;
+  return s;
+}
+
+/** A whole decorated man as one sprite, at the size he has next to a house. */
+const crowd = new WeakMap();
+function manSprite(design, yi, scale, pitch) {
+  if (!crowd.has(design)) crowd.set(design, new Map());
+  const set = crowd.get(design), key = scale.toFixed(2) + '/' + pitch + '/' + design.data.acts.length;
+  if (!set.has(key)) {
+    if (set.size > 6) set.clear();
+    const s = scale * MAN.scale, surf = Object.assign(Object.create(design.surf), { bare: true, pitch });
+    const v = new ItemView({ surf, pieces: design.pieces, data: design.data }).fit(Math.ceil(1.7 * s) + 8, Math.ceil(2.4 * s) + 8, s);
+    set.set(key, { v, turns: new Map() });
+  }
+  const { v, turns } = set.get(key);
+  if (!turns.has(yi)) {
+    v.render(yi);
+    const { w, h } = v, b = new Buf(w, h), src = v.done, dark = PAL32[RID.crust * LEVELS];
+    for (let i = 0; i < w * h; i++) {
+      if (src.col[i]) { b.col[i] = src.col[i]; b.dep[i] = src.dep[i] * MAN.scale; continue; }
+      const x = i % w, near = [x && i - 1, x < w - 1 && i + 1, i >= w && i - w, i < w * (h - 1) && i + w].filter((j) => j !== false && src.col[j]);
+      if (near.length) { b.col[i] = dark; b.dep[i] = Math.max(...near.map((j) => src.dep[j])) * MAN.scale - 0.02; }
+    }
+    b.ox = -v.cx; b.oy = -v.cy;
+    turns.set(yi, b);
+  }
+  return turns.get(yi);
+}
+
+const BIAS = 0.028; // keeps thin pieces in front of the surface they lie on
+
+class ItemView {
+  constructor(model) { this.model = model; this.S = model.surf; this.bases = new Map(); this.pitch = this.S.pitch; }
+
+  /**
+   * Choose the size. The item is scaled to fit, or drawn at a given scale in pixels per unit.
+   * With `roomy`, candles and men on the roof may stick out above the given height: the picture gets
+   * `pad` extra rows on top, to be drawn that much higher. Otherwise they are squeezed in as well.
+   */
+  fit(w, h, scale, roomy) {
+    const S = this.S, cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), tips = roomy || !this.model.tips ? [] : this.model.tips();
+    const up = Math.max(S.top * cp + S.topR * sp, S.midY * cp + S.midR * sp, ...tips.map(([r, y]) => y * cp + r * sp - 0.1)) + 0.12, down = S.radius * sp - S.floor * cp + 0.02;
+    w = Math.max(16, Math.floor(w)); h = Math.max(16, Math.floor(h));
+    this.scale = scale || Math.min((w - 4) / (2 * Math.max(S.radius, S.midR) + 0.06), (h - 4) / (up + down));
+    this.pad = roomy ? Math.ceil((S.grow * cp) * this.scale) : 0;
+    this.cx = Math.floor(w / 2); this.cy = Math.round(h / 2 + ((up - down) / 2) * this.scale) + this.pad;
+    h += this.pad;
+    this.w = w; this.h = h;
+    this.bases.clear();
+    this.done = new Buf(w, h); this.work = new Buf(w, h);
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = w; this.canvas.height = h;
+    this.ctx = this.canvas.getContext('2d');
+    this.image = this.ctx.createImageData(w, h);
+    this.out = new Uint32Array(this.image.data.buffer);
+    this.mesh = baseMesh(S, this.scale);
+    this.drawn = null;
+    return this;
+  }
+
+  base(ai) {
+    let b = this.bases.get(ai);
+    if (!b) {
+      b = new Buf(this.w, this.h);
+      raster(b, this.mesh, { ...frame(0, angleOf(ai)), O: [0, 0, 0] }, this.scale, this.cx, this.cy, this.pitch);
+      this.bases.set(ai, b);
+    }
+    return b;
+  }
+
+  /** Draw the item at an angle, plus optional extra pieces (a preview, or a stroke in progress). */
+  render(ai, extra) {
+    const m = this.model, stamp = ai + '/' + m.pieces.length + '/' + m.data.acts.length;
+    if (this.drawn !== stamp) {
+      this.done.copy(this.base(ai));
+      for (const p of m.pieces) this.put(this.done, p, ai);
+      this.drawn = stamp;
+      this.shown = null;
+    }
+    if (extra || this.shown !== stamp) {
+      let src = this.done;
+      if (extra) { this.work.copy(this.done); for (const p of extra) this.put(this.work, p, ai); src = this.work; }
+      this.out.set(src.col);
+      this.ctx.putImageData(this.image, 0, 0);
+      this.shown = extra ? null : stamp;
+    }
+    return this.canvas;
+  }
+  touch() { this.drawn = null; }
+
+  project(p, ai) {
+    const q = yawed(p, angleOf(ai)), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    return [this.cx + q[0] * this.scale, this.cy - (q[1] * cp - q[2] * sp) * this.scale, q[1] * sp + q[2] * cp];
+  }
+
+  put(buf, p, ai) {
+    const [x, y, z] = this.project(p.p, ai), X = Math.floor(x), Y = Math.floor(y), { w, h } = buf;
+    if (p.k === 'speck') {
+      if (this.facing(p, ai) < 0.03) return;
+      const c = PAL32[RID.snow * LEVELS + (p.big ? 5 : 4)];
+      for (let i = 0; i <= (p.big && this.scale > 34 ? 1 : 0); i++) {
+        const at = Y * w + X + i;
+        if (X + i < 0 || X + i >= w || Y < 0 || Y >= h || z + BIAS <= buf.dep[at]) continue;
+        buf.col[at] = c; buf.dep[at] = z + BIAS;
+      }
+      return;
+    }
+    if (p.k === 'man') { this.blit(buf, manSprite(p.design, (p.yi + ai) % ANGLES, this.scale, this.pitch), X, Y, z + 0.012); return; }
+    const yi = (p.yi + ai) % ANGLES, rot = p.k === 'sprinkle' ? Math.round((p.rot / TAU) * 16) % 8 : 0, alt = p.alt ? 1 : 0;
+    const set = this.set && this.setKey === this.scale ? this.set : (this.setKey = this.scale, this.set = spriteSet(this.scale, this.pitch));
+    const key = (((((KINDS.indexOf(p.k) * 64 + p.ramp) * 3 + p.cls) * ANGLES + yi) * 8 + rot) * 2 + alt);
+    let s = set.get(key);
+    if (!s) set.set(key, s = makeSprite(p.k, p.ramp, p.cls, yi, rot, alt, this.scale, this.pitch));
+    this.blit(buf, s, X, Y, z + BIAS);
+  }
+  blit(buf, s, X, Y, D) {
+    const { w, h } = buf, bx = X + s.ox, by = Y + s.oy;
+    for (let j = 0; j < s.h; j++) {
+      const ty = by + j;
+      if (ty < 0 || ty >= h) continue;
+      for (let i = 0; i < s.w; i++) {
+        const tx = bx + i, c = s.col[j * s.w + i];
+        if (!c || tx < 0 || tx >= w) continue;
+        const d = D + s.dep[j * s.w + i], at = ty * w + tx;
+        if (d > buf.dep[at]) { buf.dep[at] = d; buf.col[at] = c; }
+      }
+    }
+  }
+  /** How directly a piece's face looks at the viewer (0 = edge-on, negative = turned away). */
+  facing(p, ai) {
+    const N = frame(p.cls, p.yaw + angleOf(ai)).N;
+    return N[1] * Math.sin(this.pitch) + N[2] * Math.cos(this.pitch);
+  }
+
+  /** Which spot on the surface is under this pixel? Null when the finger is off the item. */
+  pick(x, y, ai, ground) {
+    const sx = (x - this.cx) / this.scale, sy = (this.cy - y) / this.scale, cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), far = 10, a = -angleOf(ai);
+    return this.S.raycast(yawed([sx, sy * cp + far * sp, -sy * sp + far * cp], a), yawed([0, -sp, -cp], a), ground);
+  }
+}
+
+/** A gingerbread man on his own, for buttons and the picker. */
+function manCanvas(design, scale) {
+  const s = manSprite(design, 0, scale / MAN.scale, 0.1);
+  if (!s.canvas) {
+    s.canvas = document.createElement('canvas'); s.canvas.width = s.w; s.canvas.height = s.h;
+    const x = s.canvas.getContext('2d'), im = x.createImageData(s.w, s.h);
+    new Uint32Array(im.data.buffer).set(s.col);
+    x.putImageData(im, 0, 0);
+  }
+  return s.canvas;
+}
+
+/** A single piece floating free, for buttons and for a drag that is not over the item yet. */
+const loose = new Map();
+function pieceCanvas(kind, ramp, scale, yi = 60, cls = 0, rot = 0) {
+  const key = [kind, ramp, scale, yi, cls, rot].join();
+  if (!loose.has(key)) {
+    const s = makeSprite(kind, ramp, cls, yi, rot, 1, scale, 0.45), c = document.createElement('canvas');
+    c.width = Math.max(1, s.w); c.height = Math.max(1, s.h);
+    if (s.w) {
+      const x = c.getContext('2d'), im = x.createImageData(s.w, s.h);
+      new Uint32Array(im.data.buffer).set(s.col);
+      x.putImageData(im, 0, 0);
+    }
+    loose.set(key, c);
+  }
+  return loose.get(key);
+}
+
+return { ItemView, pieceCanvas, manCanvas };
+})();
+
+// ===== screens/title.js
+M['screens/title.js'] = (() => {
+const { Screen } = M['ui.js'];
+const { nightScene, Flakes, logo, text, icon } = M['gfx.js'];
+const { Model, makeAct, makeMan, manKey } = M['model.js'];
+const { ItemView, pieceCanvas, manCanvas } = M['soft.js'];
+const { ANGLES, makeSurface, HOUSE } = M['surface.js'];
+const { RID } = M['palette.js'];
+
+/** A ready-made gingerbread man, in a bow tie or a scarf. */
+function demoMan(color) {
+  const acts = [], S = makeSurface({ type: 'man' });
+  const line = (c, ...pts) => acts.push({ k: 'icing', c, segs: [pts.map(([u, v]) => [0, u, v])] });
+  const arc = (n, fn) => Array.from({ length: n + 1 }, (_, i) => fn(i / n));
+  for (const s of [-1, 1]) {
+    line('black', [s * 0.11, 1.49]);
+    line('white', ...arc(8, (t) => [s * (0.6 - 0.06 * Math.sin(t * Math.PI * 4)), 0.93 + t * 0.22]));
+    line('white', ...arc(8, (t) => [s * 0.27 - 0.13 + t * 0.26, 0.2 + 0.05 * Math.sin(t * Math.PI * 4)]));
+  }
+  line('white', ...arc(10, (t) => { const a = Math.PI * (1.15 + t * 0.7); return [Math.cos(a) * 0.16, 1.42 + Math.sin(a) * 0.14]; }));
+  line(color, ...arc(8, (t) => [-0.24 + t * 0.48, 1.15 - 0.05 * Math.sin(t * Math.PI)]));
+  for (const v of [0.92, 0.66]) acts.push(makeAct(S, 'gumdrop', color, { f: 0, u: 0, v }, 3));
+  return new Model({ type: 'man', acts });
+}
+/** A ready-made house for the title picture, decorated with the same actions a player makes. */
+function demoHouse() {
+  const c = { type: 'house', acts: [] }, S = makeSurface(c), { W, H, R } = HOUSE, L = S.slopeLen, zr = S.zr;
+  const put = (k, f, u, v, color) => c.acts.push(makeAct(S, k, color, { f, u, v }, c.acts.length * 77 + 5));
+  const line = (color, ...pts) => c.acts.push({ k: 'icing', c: color, segs: [pts] });
+  const wave = (f, v, amp, n, color) => line(color, ...Array.from({ length: n * 8 + 1 }, (_, i) => [f, -zr + 0.03 + (i / (n * 8)) * (2 * zr - 0.06), v + amp * Math.abs(Math.sin((i / 8) * Math.PI))]));
+  for (const f of [4, 5]) {
+    wave(f, 0.05, 0.11, 7, 'white');
+    line('white', [f, -zr + 0.02, L - 0.03], [f, zr - 0.02, L - 0.03]);
+    for (let i = 0; i < 5; i++) {
+      put('gumdrop', f, -0.72 + i * 0.36, 0.42, ['red', 'green', 'yellow', 'violet', 'orange'][i]);
+      if (i < 4) put('mm', f, -0.54 + i * 0.36, 0.72, ['blue', 'red', 'yellow', 'green'][i]);
+    }
+    for (let i = 0; i < 4; i++) put('sugar', f, -0.65 + i * 0.43, 0.98);
+  }
+  for (const f of [0, 2]) {
+    line('white', [f, -W + 0.05, H + 0.03], [f, 0, H + R - 0.03], [f, W - 0.05, H + 0.03]);
+    put('cane', f, -0.42, 0.34); put('cane', f, 0.46, 0.34);
+    for (const x of [-0.66, 0.68]) put('gumdrop', f, x, 0.08, x < 0 ? 'green' : 'red');
+    put('mint', f, 0, 0.74);
+  }
+  for (const f of [1, 3]) {
+    line('red', [f, -0.6, 0.25], [f, -0.24, 0.25]); line('green', [f, 0.24, 0.25], [f, 0.6, 0.25]);
+    put('mint', f, 0, 0.5);
+    for (let i = 0; i < 6; i++) put('mm', f, -0.7 + i * 0.28, 0.1, ['red', 'green'][i & 1]);
+  }
+  const house = new Model(c);
+  for (const [color, hit, ai] of [['green', { f: 6, u: 0.55, v: -1.2 }, 0], ['red', { f: 6, u: -1.1, v: -0.4 }, 12], ['blue', { f: 4, u: -0.3, v: 0.62 }, 0], ['red', { f: 6, u: 1.15, v: 0.2 }, 48]]) {
+    const { acts } = demoMan(color).data, key = manKey(acts);
+    house.design(key, acts);
+    house.add(makeMan(house.surf, key, hit, ai));
+  }
+  return house;
+}
+
+class Title extends Screen {
+  enter() { this.house ||= new ItemView(demoHouse()); this.flakes ||= new Flakes(70); }
+  layout() {
+    const { w, h, F, safe, wide } = this.game.view, G = this.game;
+    this.bg = nightScene(w, h, wide ? 0.66 : 0.6);
+    this.logo ||= logo('FROSTED', 'red');
+    const bh = Math.max(34, F), items = [
+      ['GINGERBREAD HOUSE', 'roof', (g, x, y) => { const c = pieceCanvas('gumdrop', RID.green, 84); g.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2)); },
+        () => { G.begin({ type: 'house', acts: [] }); G.go('decorate', { fresh: true }); }],
+      ['CAKE', 'pink', (g, x, y) => icon(g, 'icing', x, y, 'red'), () => G.go('builder')],
+      ['GINGERBREAD MAN', 'wood', (g, x, y) => { this.man ||= manCanvas(demoMan('red'), 17); g.drawImage(this.man, Math.round(x - this.man.width / 2), Math.round(y - this.man.height / 2) - 1); },
+        () => { G.begin({ type: 'man', acts: [] }); G.go('decorate', { fresh: true }); }],
+      ['GALLERY', 'ui', (g, x, y) => icon(g, 'disk', x, y), () => G.withSaves(() => G.go('gallery'))],
+    ];
+    const bw = Math.floor(Math.min(170, wide ? Math.max(152, w * 0.4) : w - 24)), gap = wide ? 5 : 6, all = 4 * bh + 3 * gap;
+    const bx = wide ? w - safe.r - bw - 14 : (w - bw) / 2;
+    const by = wide ? Math.min(h - safe.b - all - 3, Math.max(48 + safe.t, (h - all) / 2 + 18)) : h - safe.b - all - Math.max(12, h * 0.03);
+    this.buttons = items.map(([label, ramp, pic, tap], i) => ({
+      x: Math.round(bx), y: Math.round(by + i * (bh + gap)), w: bw, h: bh, ramp, tap, label,
+      draw: (g, cx, cy) => { pic(g, Math.round(cx - bw / 2 + 20), cy); text(g, label, cx + 12, cy - 3, { align: 'center' }); },
+    }));
+    const top = safe.t + (wide ? 6 : Math.max(8, h * 0.03));
+    this.logoAt = [Math.round((w - this.logo.width) / 2), Math.round(top)];
+    const area = wide ? { x: safe.l + 4, y: top + 40, w: bx - safe.l - 14, h: h - safe.b - top - 46 } : { x: 8, y: top + 54, w: w - 16, h: by - top - 62 };
+    this.house.fit(area.w, area.h);
+    this.at = [Math.round(area.x), Math.round(area.y)];
+  }
+  draw(g, t) {
+    const { w, h, wide } = this.game.view;
+    g.drawImage(this.bg, 0, 0);
+    g.drawImage(this.house.render(Math.floor(t * 5) % ANGLES), ...this.at);
+    this.flakes.draw(g, w, h, t);
+    g.drawImage(this.logo, ...this.logoAt);
+    if (!wide) text(g, 'SWEET DECORATING WORKSHOP', w / 2, this.logoAt[1] + 41, { align: 'center', color: '#b8ccec' });
+    this.drawButtons(g, t);
+  }
+}
+
+return { Title };
+})();
+
+// ===== screens/builder.js
+M['screens/builder.js'] = (() => {
+const { Screen, drawButton } = M['ui.js'];
+const { kitchenScene, text, icon, panel } = M['gfx.js'];
+const { CAKE_FLAVORS, ICING_FLAVORS, MAX_LAYERS, MAX_RECIPES } = M['defs.js'];
+const { ItemView } = M['soft.js'];
+const { makeSurface, CAKE, CAKE_PITCH } = M['surface.js'];
+
+const SP = Math.sin(CAKE_PITCH), CP = Math.cos(CAKE_PITCH);
+const pics = new Map();
+/** Picture of a stack, with or without its plate: {canvas, cx, cy}, cy being the bottom middle. */
+function cakePic(layers, scale, bare) {
+  const key = JSON.stringify(layers.map((l) => [l.cake, l.icing, l.side])) + scale.toFixed(2) + bare;
+  if (!pics.has(key)) {
+    if (pics.size > 60) pics.clear();
+    const surf = makeSurface({ type: 'cake', layers });
+    surf.bare = bare;
+    const v = new ItemView({ surf, pieces: [], data: { acts: [] } });
+    v.fit(Math.ceil((bare ? CAKE.R : CAKE.plate) * scale) * 2 + 6, Math.ceil((surf.height * CP + 2 * SP * CAKE.plate + 0.3) * scale) + 4, scale);
+    pics.set(key, { canvas: v.render(0), cx: v.cx, cy: v.cy });
+  }
+  return pics.get(key);
+}
+const put = (g, p, x, y) => g.drawImage(p.canvas, Math.round(x - p.cx), Math.round(y - p.cy));
+
+class Builder extends Screen {
+  enter() { this.recipes = []; this.stack = []; this.edit = null; this.drag = null; }
+
+  layout() {
+    const { w, h, F, safe, wide } = this.game.view, L = safe.l + 4, R = w - safe.r - 4, T = safe.t + 3, B = h - safe.b - 4;
+    const bh = Math.max(F, 30), top = Math.max(F, 26), r = this.r = {};
+    r.back = { x: L, y: T, w: 30, h: top };
+    r.title = { x: wide ? (L + R) / 2 : (L + 34 + R) / 2, y: T + 3 };
+    if (wide) {
+      const cw = 70, gap = 5, y0 = T + top + 5, ch = Math.min(72, Math.floor((B - y0 - 2 * gap) / 3)), bw = 84;
+      r.cards = [0, 1, 2].map((i) => ({ x: L, y: Math.round(y0 + i * (ch + gap)), w: cw, h: ch }));
+      r.next = { x: R - bw, y: B - bh, w: bw, h: bh };
+      r.remove = { x: R - bw, y: B - bh * 2 - 8, w: bw, h: bh };
+      r.zone = { x: L + cw + 8, y: T + top, w: R - L - cw - bw - 18, h: B - T - top };
+    } else {
+      const gap = 5, cw = Math.floor((R - L - 2 * gap) / 3), ch = 64, y = B - bh - 8 - ch, bw = Math.floor((R - L - gap) / 2);
+      r.cards = [0, 1, 2].map((i) => ({ x: L + i * (cw + gap), y, w: cw, h: ch }));
+      r.remove = { x: L, y: B - bh, w: bw, h: bh };
+      r.next = { x: L + bw + gap, y: B - bh, w: R - L - bw - gap, h: bh };
+      r.zone = { x: L, y: T + top + 14, w: R - L, h: y - T - top - 20 };
+    }
+    // Sized so that a full five-layer cake always fits.
+    const z = r.zone, tall = MAX_LAYERS * CAKE.layer * CP + SP * 2.22 + 0.25;
+    this.scale = Math.min((z.w - 8) / 2.5, (z.h - 14) / tall);
+    this.plate = { x: z.x + z.w / 2, y: Math.round(z.y + z.h - 4 - (CAKE.plate * SP + 0.1) * this.scale - Math.max(0, z.h - 14 - tall * this.scale) * 0.3) };
+    this.bg = kitchenScene(w, h, Math.min(0.9, (this.plate.y - this.scale * 0.45) / h));
+    this.setButtons();
+  }
+
+  setButtons() {
+    if (this.edit) { this.editButtons(); return; }
+    const r = this.r, n = this.stack.length;
+    this.buttons = [
+      { ...r.back, icon: 'back', tap: () => (n ? this.ask('LEAVE THIS CAKE?', [{ label: 'STAY' }, { label: 'LEAVE', ramp: 'red', tap: () => this.game.go('title') }]) : this.game.go('title')) },
+      { ...r.remove, id: 'remove', lines: ['REMOVE', 'TOP LAYER'], ramp: 'red', off: !n, tap: () => { this.stack.pop(); this.setButtons(); } },
+      { ...r.next, id: 'next', lines: ['DECORATE!'], ramp: 'green', off: !n, why: () => this.game.toast('STACK A LAYER FIRST'), tap: () => this.finish() },
+    ];
+    for (let i = 0; i < MAX_RECIPES; i++) {
+      const rec = this.recipes[i], c = r.cards[i];
+      if (rec) {
+        this.buttons.push({
+          ...c, recipe: i, ramp: 'wood', draw: (g, x, y) => this.card(g, rec, x, y, c),
+          press: (p) => { this.drag = { rec, p, live: false }; },
+          drag: (p) => this.follow(p),
+          release: (p) => {
+            this.follow(p);
+            const d = this.drag;
+            this.drag = null;
+            if (d?.live) this.drop(d.rec, p); else if (d) { this.game.audio.sfx('tap'); this.open(i); }
+          },
+        });
+      } else if (i === this.recipes.length) {
+        this.buttons.push({ ...c, recipe: i, ramp: 'ui', on: !i, draw: (g, x, y) => { icon(g, 'plus', x, y - 10); text(g, 'NEW', x, y + 1, { align: 'center' }); text(g, 'RECIPE', x, y + 11, { align: 'center' }); }, tap: () => this.open(i) });
+      }
+    }
+  }
+  finish() {
+    this.game.begin({ type: 'cake', layers: this.stack.map((l) => ({ ...l })), acts: [] });
+    this.game.go('decorate', { fresh: true });
+  }
+
+  // ------------------------------------------------------------ stacking
+  follow(p) {
+    const d = this.drag;
+    if (!d) return;
+    if (!d.live && Math.hypot(p.x - d.p.x, p.y - d.p.y) > 5) d.live = true;
+    if (d.live) d.p = p;
+  }
+  over(p) { const z = this.r.zone; return p.x >= z.x && p.x < z.x + z.w && p.y >= z.y - 10 && p.y < z.y + z.h; }
+  drop(rec, p) {
+    const { audio } = this.game;
+    if (!this.over(p)) { audio.sfx('no'); return; }
+    if (this.stack.length >= MAX_LAYERS) { audio.sfx('no'); this.game.toast(`${MAX_LAYERS} LAYERS IS THE LIMIT`); return; }
+    this.stack.push({ ...rec });
+    audio.sfx('place');
+    this.setButtons();
+  }
+  cancel() { this.drag = null; }
+  card(g, rec, x, y, c) {
+    put(g, cakePic([rec], Math.min(21, (c.w - 10) / 2, (c.h - 22) / 1.5), true), x, y);
+    text(g, 'TAP: EDIT', x, y + c.h / 2 - 11, { align: 'center', color: '#e2a65a' });
+  }
+
+  // ------------------------------------------------------------ recipe editor
+  open(i) {
+    const r = this.recipes[i] || { cake: Object.keys(CAKE_FLAVORS)[i], icing: Object.keys(ICING_FLAVORS)[i] };
+    this.edit = { i, cake: r.cake, icing: r.icing, side: r.side || null };
+    this.setButtons();
+  }
+  editButtons() {
+    const { w, h, F, safe, wide } = this.game.view, e = this.edit, bh = Math.max(F, 28), gap = 4;
+    const sw = Math.min(Math.max(F, 28), Math.floor((w - 26) / 6) - gap), rowW = 6 * sw + 5 * gap, side = wide && w > rowW + 116;
+    const W = side ? rowW + 106 : Math.min(w - 8, rowW + 18), head = side ? 20 : 76, rowH = Math.min(sw + 17, Math.floor((h - safe.t - safe.b - head - bh - 14) / 3)), ch = rowH - 15, H = head + 3 * rowH + bh + 10;
+    const P = this.box = { x: Math.round((w - W) / 2), y: Math.round(safe.t + (h - safe.t - safe.b - H) / 2), w: W, h: H, side };
+    const rx = side ? P.x + 96 : Math.round(P.x + (W - rowW) / 2), ry = P.y + head;
+    this.rows = [{ x: rx, y: ry, kind: 'cake', set: CAKE_FLAVORS }, { x: rx, y: ry + rowH, kind: 'icing', name: 'TOP ICING', set: ICING_FLAVORS }, { x: rx, y: ry + 2 * rowH, kind: 'side', name: 'SIDE ICING', set: { none: { name: 'NONE, SHOW THE CAKE', ramp: 'stone' }, ...ICING_FLAVORS } }];
+    this.buttons = this.rows.flatMap(({ x, y, kind, set }) => Object.entries(set).map(([k, f], i) => ({
+      x: x + i * (sw + gap), y: y + 10, w: sw, h: ch, flavor: k, part: kind, ramp: f.ramp, on: (e[kind] || 'none') === k, draw: (g, cx, cy) => { if (k === 'none') icon(g, 'cross', cx, cy); },
+      tap: () => { e[kind] = k === 'none' ? null : k; this.setButtons(); },
+    })));
+    const by = P.y + H - bh - 7, bw = Math.floor((W - 22) / 2), close = () => { this.edit = null; this.setButtons(); };
+    this.buttons.push(
+      { x: P.x + 8, y: by, w: bw, h: bh, label: 'CANCEL', tap: close },
+      { x: P.x + W - 8 - bw, y: by, w: bw, h: bh, label: 'OK', ramp: 'green', tap: () => { this.recipes[e.i] = e.side ? { cake: e.cake, icing: e.icing, side: e.side } : { cake: e.cake, icing: e.icing }; close(); } },
+    );
+  }
+
+  draw(g, t) {
+    const { w, h } = this.game.view, r = this.r, n = this.stack.length, { x, y } = this.plate, d = this.drag, full = n >= MAX_LAYERS;
+    g.drawImage(this.bg, 0, 0);
+    put(g, cakePic(this.stack, this.scale, false), x, y);
+    text(g, 'BUILD YOUR CAKE', r.title.x, r.title.y, { align: 'center', color: '#fce048' });
+    text(g, d?.live && full ? 'NO MORE ROOM!' : !this.recipes.length ? 'FIRST MAKE A RECIPE' : !n ? 'DRAG A LAYER TO THE PLATE' : `${n} OF ${MAX_LAYERS} LAYERS`, r.title.x, r.title.y + 11, { align: 'center' });
+    if (this.edit) { this.drawEditor(g, t, w, h); return; }
+    this.drawButtons(g, t);
+    if (!d?.live) return;
+    const ok = this.over(d.p) && !full;
+    if (ok && Math.floor(t * 5) & 1) { // show where the layer will land
+      const ly = y - n * CAKE.layer * CP * this.scale, rw = CAKE.R * this.scale;
+      g.fillStyle = '#fce048';
+      for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; g.fillRect(Math.round(x + Math.cos(a) * rw), Math.round(ly + Math.sin(a) * rw * SP), 2, 1); }
+    }
+    put(g, cakePic([d.rec], this.scale, true), d.p.x, d.p.y + this.scale * 0.15);
+    if (!ok) icon(g, 'cross', d.p.x, d.p.y - 6, 'white', '#f05048');
+  }
+  drawEditor(g, t, w, h) {
+    const P = this.box, e = this.edit;
+    g.fillStyle = '#080820';
+    for (let i = 0; i < h; i += 2) g.fillRect(0, i, w, 1);
+    panel(g, P.x, P.y, P.w, P.h, 'ui', { lo: 1, hi: 2.4 });
+    text(g, `RECIPE ${e.i + 1}`, P.x + P.w / 2, P.y + 7, { align: 'center', color: '#fce048' });
+    put(g, cakePic([e], P.side ? 36 : 30, true), P.side ? P.x + 50 : P.x + P.w / 2, P.side ? P.y + P.h / 2 - 8 : P.y + 54);
+    for (const q of this.rows) text(g, `${q.name || q.kind}: ${q.set[e[q.kind] || 'none'].name}`, q.x, q.y, { color: '#e0ecfc' });
+    for (const b of this.buttons) drawButton(g, b, this.pressed === b && this.inside, t);
+  }
+}
+
+return { Builder };
+})();
+
+// ===== api.js
+M['api.js'] = (() => {
+// Where saves live. There are four places, all with the same calls:
+//   server   the game came from server.js, which keeps files in saves/
+//   folder   the single-file game was opened from disk in Chrome or Edge: it reads and writes
+//            the very same files in saves/, once the player has picked that folder
+//   browser  the single-file game opened from disk in a browser that cannot open folders
+//   device   the single-file game on a web host (docs/): there is no server behind it, so each
+//            phone or tablet keeps its own saves in its own storage
+// list/create/replace/remove resolve to {ok, status, ...data} and never throw.
+const { checkCreation, shelf, MAX_SAVES } = M['defs.js'];
+
+const copy = (c) => JSON.parse(JSON.stringify(c));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+
+// ---------------------------------------------------------------- server.js
+async function call(method, path, body) {
+  try {
+    const r = await fetch('/api/saves' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+    return { ...(await r.json().catch(() => ({}))), ok: r.ok, status: r.status };
+  } catch { return { ok: false, status: 0 }; }
+}
+const server = {
+  list: () => call('GET', ''),
+  create: (c) => call('POST', '', c),
+  replace: (id, c) => call('PUT', '/' + id, c),
+  remove: (id) => call('DELETE', '/' + id),
+  status: async () => 'ready',
+};
+
+const onShelf = (all, c) => all.filter((s) => shelf(s.creation) === shelf(c)).length;
+
+/** The four calls on top of a simple store of {id, savedAt, creation} records. */
+function library({ read, write, erase }) {
+  const safely = (fn) => async (...args) => {
+    try { const { status = 200, ...data } = await fn(...args); return { ...data, ok: status < 300, status }; } catch { return { ok: false, status: 507 }; }
+  };
+  return {
+    list: safely(async () => ({ saves: (await read()).sort((a, b) => a.savedAt - b.savedAt) })),
+    create: safely(async (c) => {
+      if (onShelf(await read(), c) >= MAX_SAVES[shelf(c)]) return { status: 409 };
+      const id = newId();
+      await write({ id, savedAt: Date.now(), creation: copy(c) });
+      return { id, status: 201 };
+    }),
+    replace: safely(async (id, c) => {
+      if (!(await read()).some((s) => s.id === id)) return { status: 404 };
+      await write({ id, savedAt: Date.now(), creation: copy(c) });
+      return { id };
+    }),
+    remove: safely(async (id) => { await erase(id); return {}; }),
+  };
+}
+
+// ---------------------------------------------------------------- this browser's own storage
+const KEY = 'frosted-saves';
+const inBrowser = {
+  read: () => JSON.parse(localStorage.getItem(KEY) || '[]').filter((s) => s && typeof s.id === 'string' && !checkCreation(s.creation)),
+  write: (s) => localStorage.setItem(KEY, JSON.stringify([...inBrowser.read().filter((o) => o.id !== s.id), s])),
+  erase: (id) => localStorage.setItem(KEY, JSON.stringify(inBrowser.read().filter((s) => s.id !== id))),
+};
+const browser = { ...library(inBrowser), status: async () => 'ready' };
+
+// ---------------------------------------------------------------- the real saves/ folder
+const NAME = /^([a-z0-9-]{8,40})\.json$/; // the same names server.js accepts
+const MODE = { mode: 'readwrite' };
+let dir = null, loaded = false;
+
+/** One step in this browser's IndexedDB, which has room for far more than localStorage does. */
+function stored(store, write, fn) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('frosted', 2);
+    open.onupgradeneeded = () => { for (const s of ['handles', 'saves']) if (!open.result.objectStoreNames.contains(s)) open.result.createObjectStore(s); };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      try { // storing can throw right here, which must not leave the caller waiting
+        const t = db.transaction(store, write ? 'readwrite' : 'readonly'), q = fn(t.objectStore(store));
+        t.oncomplete = () => { db.close(); resolve(q.result); };
+        t.onerror = t.onabort = () => { db.close(); reject(t.error); };
+      } catch (e) { db.close(); reject(e); }
+    };
+  });
+}
+/** The chosen folder is remembered there; the browser still asks permission each visit. */
+const memory = (write, fn) => stored('handles', write, fn);
+const inFolder = {
+  async read() {
+    const out = [];
+    for await (const [name, h] of dir.entries()) {
+      const id = h.kind === 'file' && NAME.exec(name)?.[1];
+      if (!id) continue;
+      try {
+        const s = JSON.parse(await (await h.getFile()).text());
+        if (!checkCreation(s.creation)) out.push({ id, savedAt: s.savedAt || 0, creation: s.creation });
+      } catch { /* a damaged file is left alone, not shown */ }
+    }
+    return out;
+  },
+  async write({ id, savedAt, creation }) {
+    // The browser writes to a side file and swaps it in on close, so a save is never half written.
+    const w = await (await dir.getFileHandle(id + '.json', { create: true })).createWritable();
+    await w.write(JSON.stringify({ savedAt, creation }));
+    await w.close();
+  },
+  async erase(id) {
+    try { await dir.removeEntry(id + '.json'); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+  },
+};
+/** True once the folder is really there. Also brings in saves this browser kept before. */
+async function settle() {
+  let have;
+  try { have = await inFolder.read(); } catch (e) {
+    if (e.name === 'NotFoundError') dir = null; // moved or deleted: it has to be picked again
+    return false;
+  }
+  for (const s of inBrowser.read()) {
+    if (onShelf(have, s.creation) >= MAX_SAVES[shelf(s.creation)]) continue;
+    const id = NAME.test(s.id + '.json') ? s.id : newId();
+    try { await inFolder.write({ ...s, id }); } catch { break; }
+    inBrowser.erase(s.id); // only after its file is safely written
+    have.push(s);
+  }
+  return true;
+}
+const folder = {
+  ...library(inFolder),
+  /** 'ready', 'allow' (folder known, permission needed) or 'pick' (no folder yet). */
+  async status() {
+    if (!loaded) { loaded = true; dir = await memory(false, (s) => s.get('saves')).catch(() => null) || null; }
+    if (!dir) return 'pick';
+    if (await dir.queryPermission(MODE) !== 'granted') return 'allow';
+    return await settle() ? 'ready' : dir ? 'allow' : 'pick';
+  },
+  /** Ask the browser for permission. Must be called from a tap. */
+  async allow() {
+    try { return await dir.requestPermission(MODE) === 'granted' && await settle(); } catch { return false; }
+  },
+  /** Let the player choose the folder. Must be called from a tap. Resolves to ok, wrong or cancel. */
+  async pick() {
+    let d;
+    try { d = await window.showDirectoryPicker({ id: 'frosted', startIn: 'documents', ...MODE }); } catch { return 'cancel'; }
+    const has = (get) => get().then(() => true, () => false);
+    try {
+      // Picking the game's own folder is just as good: use saves/ inside it.
+      if (d.name.toLowerCase() !== 'saves') {
+        if (!await has(() => d.getFileHandle('Play Frosted.html')) && !await has(() => d.getDirectoryHandle('saves'))) return 'wrong';
+        d = await d.getDirectoryHandle('saves', { create: true });
+      }
+      if (await d.queryPermission(MODE) !== 'granted' && await d.requestPermission(MODE) !== 'granted') return 'cancel';
+    } catch { return 'cancel'; }
+    dir = d;
+    await memory(true, (s) => s.put(d, 'saves')).catch(() => {}); // not remembered: asked again next time
+    return await settle() ? 'ok' : 'cancel';
+  },
+};
+
+// ---------------------------------------------------------------- this device, one record per save
+let kept = false;
+const onDevice = {
+  read: async () => (await stored('saves', false, (s) => s.getAll())).filter((s) => s && typeof s.id === 'string' && !checkCreation(s.creation)),
+  async write(s) {
+    // Ask the browser, once, not to clear these saves when the device runs low on space.
+    if (!kept) { kept = true; Promise.resolve(navigator.storage?.persist?.()).catch(() => {}); }
+    await stored('saves', true, (st) => st.put(s, s.id));
+  },
+  erase: (id) => stored('saves', true, (st) => st.delete(id)),
+};
+const device = { ...library(onDevice), status: async () => 'ready' };
+
+// build.js marks the single-file game, which never has server.js behind it.
+const packed = 'packed' in document.documentElement.dataset;
+const api = !packed ? server : location.protocol !== 'file:' ? device : window.showDirectoryPicker ? folder : browser;
+
+return { api };
+})();
+
+// ===== screens/decorate.js
+M['screens/decorate.js'] = (() => {
+const { Screen } = M['ui.js'];
+const { kitchenScene, text, icon, panel } = M['gfx.js'];
+const { INGREDIENTS, KITS, FRUITS, MAX_MEN } = M['defs.js'];
+const { Model, Stroke, makeAct, makeMan, manKey, FIXED_RAMP } = M['model.js'];
+const { ItemView, pieceCanvas, manCanvas } = M['soft.js'];
+const { api } = M['api.js'];
+const { ANGLES } = M['surface.js'];
+const { RID } = M['palette.js'];
+
+const PIC_SCALE = { gumdrop: 100, cane: 54, mint: 88, mm: 124, pretzel: 62, marsh: 104, candle: 58, strawberry: 104, blueberry: 150, raspberry: 130, cherry: 84, kiwi: 88 };
+const UPRIGHT = new Set(['candle', 'strawberry', 'raspberry', 'cherry']); // shown standing up on their buttons
+const SPOTS = [[-8, -6, 1], [1, -8, 5], [8, -3, 3], [-4, 1, 6], [5, 4, 2], [-9, 7, 4], [0, 9, 0], [9, 10, 7]];
+const MIX = ['red', 'yellow', 'green', 'blue', 'orange', 'white', 'violet', 'red'];
+const PLAIN_MAN = new Model({ type: 'man', acts: [] });
+const newSeed = () => Math.floor(Math.random() * 4294967296);
+
+const stamp = (g, c, x, y) => g.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
+function drawHeap(g, kind, color, x, y) {
+  SPOTS.forEach(([dx, dy, rot], i) => stamp(g, kind === 'chip'
+    ? pieceCanvas('chip', RID.choc, 82)
+    : pieceCanvas('sprinkle', RID[color === 'rainbow' ? MIX[i] : color], 74, 0, 0, rot), x + dx, y + dy));
+}
+
+/**
+ * Two modes that never overlap: with no ingredient selected (`tool` is null) a drag turns the
+ * item; with one selected, the same drag draws or places and can never turn it.
+ * A gingerbread man always faces the player, so he has no rotate button and never turns.
+ */
+class Decorate extends Screen {
+  enter({ fresh } = {}) {
+    if (fresh || !this.model || this.model.data !== this.game.creation) {
+      this.model = new Model(this.game.creation);
+      this.item = new ItemView(this.model);
+      this.turn = this.model.data.type === 'man' ? 0 : ANGLES - 4; // in rotation steps; may be fractional or out of range while dragging
+      this.tool = null;
+      this.men = null; // saved gingerbread men, once loaded: [{id, key, design}]
+      this.colors = Object.fromEntries(Object.entries(INGREDIENTS).filter(([, d]) => d.colors).map(([k, d]) => [k, k === 'icing' ? 'white' : d.colors[0]]));
+    }
+    this.drag = null;
+    if (this.model.data.type === 'house') this.findMen();
+  }
+  /** Load the saved men quietly, if the saves can be read without asking the player for anything. */
+  async findMen() { if (await api.status() === 'ready') await this.loadMen(); }
+  async loadMen() {
+    const { model } = this, r = await api.list();
+    if (!r.ok || this.model !== model) return;
+    this.men = r.saves.filter((s) => s.creation.type === 'man').map((s) => {
+      const key = manKey(s.creation.acts);
+      return { id: s.id, key, design: model.design(key, s.creation.acts) };
+    });
+    if (!this.men.some((m) => m.id === this.colors.man)) this.colors.man = this.men.at(-1)?.id;
+    if (this.game.screen === this && this.rects && !this.drag) this.setButtons();
+  }
+  get man() { return this.men?.find((m) => m.id === this.colors.man); }
+  /** The action for letting go here; null when the spot will not do. */
+  make(hit, seed) {
+    if (this.tool !== 'man') return makeAct(this.model.surf, this.tool, this.colors[this.tool], hit, seed);
+    return this.man ? makeMan(this.model.surf, this.man.key, hit, this.ai) : null;
+  }
+  get turns() { return this.model.data.type !== 'man'; }
+  get ai() { return ((Math.round(this.turn) % ANGLES) + ANGLES) % ANGLES; }
+
+  layout() {
+    const { w, h, F, safe, wide } = this.game.view, L = safe.l + 3, R = w - safe.r - 3, T = safe.t + 3, B = h - safe.b - 3;
+    const top = Math.max(F, 26), colW = Math.max(F, wide ? 44 : 34), barH = Math.max(F, wide ? 34 : 38), gap = 4;
+    const kit = KITS[this.model.data.type], few = kit.length < 9;
+    const left = kit.slice(0, kit.length > 9 ? 4 : few && kit.length < 8 ? 2 : 3), right = kit.slice(left.length, left.length * 2), low = kit.slice(left.length * 2);
+    const b = this.rects = { ing: {} };
+    // Top corners: leave and undo on the left, clear and finish on the right.
+    b.home = { x: L, y: T, w: 28, h: top };
+    b.undo = { x: L + 31, y: T, w: 38, h: top };
+    b.done = { x: R - 38, y: T, w: 38, h: top };
+    b.clear = { x: R - 38 - 3 - 56, y: T, w: 56, h: top };
+    const hintIn = wide && b.clear.x - (L + 72) > 130;
+    this.hint = hintIn ? { x: (L + 69 + b.clear.x) / 2, y: T + 4 } : { x: w / 2, y: T + top + 5 };
+    const under = T + top + (wide ? 4 : 26);
+    // Bottom row, with the rotate button, if there is one, in the middle.
+    const bl = wide ? L + colW + 8 : L, br = wide ? R - colW - 8 : R, mid = Math.ceil(low.length / 2), cells = [...low.slice(0, mid), ...(this.turns ? ['rotate'] : []), ...low.slice(mid)];
+    const rotW = few ? 64 : 46, rot = this.turns ? rotW + gap : 0, n1 = low.length, cw = Math.min(62, Math.floor((br - bl - rot - gap * (n1 - 1)) / n1)), barY = B - barH;
+    let x = Math.round((bl + br - rot - (cw + gap) * n1 + gap) / 2);
+    for (const k of cells) {
+      const r = { x, y: barY, w: k === 'rotate' ? rotW : cw, h: barH };
+      if (k === 'rotate') b.rotate = r; else b.ing[k] = r;
+      x += r.w + gap;
+    }
+    // Room for the color picker is always kept, so the item never jumps when it opens.
+    const sw = Math.max(Math.min(F, 34), wide ? 18 : 26), palH = wide ? 0 : 2 * sw + 14;
+    const colBot = wide ? B : barY - palH - 2, n = left.length, bh = Math.min(wide ? 62 : 52, Math.floor((colBot - under - gap * (n - 1)) / n));
+    const spread = Math.min(gap + 10, (colBot - under - n * bh) / Math.max(1, n - 1)), y0 = under + (colBot - under - n * bh - (n - 1) * spread) / 2;
+    left.forEach((k, i) => { b.ing[k] = { x: L, y: Math.round(y0 + i * (bh + spread)), w: colW, h: bh }; });
+    right.forEach((k, i) => { b.ing[k] = { x: R - colW, y: Math.round(y0 + i * (bh + spread)), w: colW, h: bh }; });
+    // The item fills what is left.
+    const area = wide
+      ? { x: L + colW + 4, y: hintIn ? T + 22 : under + 20, w: R - L - 2 * colW - 8 }
+      : { x: L + colW - (few ? 12 : 5), y: under, w: R - L - 2 * colW + (few ? 24 : 10) };
+    area.h = (wide ? barY - 2 : barY - palH) - area.y;
+    this.item.fit(area.w, area.h, 0, true);
+    this.itemAt = [Math.round(area.x), Math.round(area.y) - this.item.pad];
+    const S = this.item.S, half = this.item.scale * Math.max(S.radius, S.midR), slack = Math.floor(area.w / 2 - half);
+    // On squarer screens the item moves over, so the picker beside it has room for two columns.
+    const over = wide && slack < 58 ? Math.max(0, slack - 2) : 0;
+    this.itemAt[0] += over;
+    this.pal = wide
+      ? { x: area.x + 2, y: under, w: slack + over - 4, h: barY - 5 - under, sw, side: true }
+      : { x: L, y: barY - palH + 2, w: R - L, h: palH - 5, sw, side: false };
+    this.bg = kitchenScene(w, h, Math.min(0.9, (this.itemAt[1] + this.item.cy - this.item.scale * 0.35) / h));
+    this.setButtons();
+  }
+
+  setButtons() {
+    const { F } = this.game.view, b = this.rects, none = !this.model.data.acts.length, out = [
+      { ...b.home, icon: 'home', tap: () => this.goHome() },
+      { ...b.undo, icon: 'undo', label: 'UNDO', stack: true, off: none, quiet: true, tap: () => this.undo() },
+      { ...b.clear, icon: 'trash', label: 'CLEAR ALL', stack: true, ramp: 'red', off: none, tap: () => this.ask('REMOVE EVERY DECORATION?', [{ label: 'KEEP' }, { label: 'CLEAR ALL', ramp: 'red', tap: () => { this.model.clear(); this.item.touch(); this.setButtons(); } }]) },
+      { ...b.done, icon: 'check', label: 'DONE', stack: true, ramp: 'green', tap: () => this.game.go('showcase', { from: 'decorate' }) },
+    ];
+    if (b.rotate) out.push({ ...b.rotate, icon: 'rotate', label: 'ROTATE', stack: true, ramp: this.tool ? 'ui' : 'blue', on: !this.tool, tap: () => this.select(null) });
+    for (const [k, r] of Object.entries(b.ing)) {
+      out.push({
+        ...r, kind: k, ramp: this.tool === k ? 'blue' : 'stone', on: this.tool === k, draw: (g, x, y) => this.pic(g, k, x, y),
+        press: (p) => { this.select(k); this.start(p, r); }, drag: (p) => this.move(p),
+        release: (p) => { this.up(p); if (k === 'man' && !this.men) this.game.withSaves(() => this.loadMen()); },
+      });
+    }
+    this.palBox = null;
+    const colors = this.tool === 'man' ? this.men?.map((m) => m.id) : INGREDIENTS[this.tool]?.colors;
+    if (colors?.length) {
+      const { sw, side, ...P } = this.pal, g = 3;
+      const cols = side ? Math.max(1, Math.min(3, Math.floor((P.w - 5) / (Math.min(sw, 24, Math.max(F, 18)) + g)))) : Math.min(5, Math.max(3, Math.ceil(colors.length / 2))), rows = Math.ceil(colors.length / cols);
+      const cw = Math.max(16, Math.min(side ? 36 : 40, Math.floor((P.w - 5) / cols) - g)), ch = Math.min(sw + 2, Math.floor((P.h - 5) / rows) - g);
+      const W = cols * (cw + g) + 5, H = rows * (ch + g) + 5;
+      const bx = Math.round(P.x + Math.max(0, (P.w - W) / 2)), by = Math.round(P.y + (P.h - H) / 2);
+      this.palBox = { x: bx, y: by, w: W, h: H };
+      colors.forEach((c, i) => out.push({
+        x: bx + 4 + (i % cols) * (cw + g), y: by + 4 + Math.floor(i / cols) * (ch + g), w: cw, h: ch, color: c, ramp: ['man', 'fruit'].includes(this.tool) || c === 'rainbow' ? 'stone' : c, on: this.colors[this.tool] === c,
+        draw: (q, x, y) => {
+          if (this.tool === 'man') stamp(q, manCanvas(this.men[i].design, Math.min(ch, 34) / 2), x, y);
+          else if (this.tool === 'fruit') this.pic(q, 'fruit', x, y, c, Math.min(1, (Math.min(cw, ch) + 2) / 28));
+          else if (c === 'rainbow') MIX.slice(0, 5).forEach((m, j) => stamp(q, pieceCanvas('sprinkle', RID[m], 74, 0, 0, j), x - 8 + j * 4, y - 3 + (j & 1) * 6));
+        },
+        tap: () => { this.colors[this.tool] = c; this.setButtons(); },
+      }));
+    }
+    this.buttons = out;
+  }
+  pic(g, k, x, y, color = this.colors[k], zoom = 1) {
+    if (k === 'man') stamp(g, manCanvas(this.man?.design || PLAIN_MAN, 17), x, y - 1);
+    else if (k === 'icing' || k === 'sugar') icon(g, k, x, y, this.colors[k]);
+    else if (INGREDIENTS[k].act === 'cluster') drawHeap(g, k, this.colors[k], x, y);
+    else {
+      const kind = k === 'fruit' ? color : k;
+      stamp(g, pieceCanvas(kind, RID[FIXED_RAMP[kind] || color], PIC_SCALE[kind] * zoom, 60, UPRIGHT.has(kind) ? 2 : 0), x, y);
+    }
+  }
+  select(k) {
+    if (this.tool === k) return;
+    this.tool = k;
+    if (k) this.game.audio.sfx('pick');
+    this.setButtons();
+    if (this.pressed) this.pressed = this.buttons.find((b) => b.kind === k) || null;
+  }
+  undo() {
+    this.model.undo();
+    this.item.touch();
+    this.game.audio.sfx('undo');
+    this.setButtons();
+  }
+  goHome() {
+    const leave = () => this.game.go('title');
+    if (!this.game.unsaved) return leave();
+    this.ask('GO TO THE TITLE? THIS ONE IS NOT SAVED.', [{ label: 'STAY' }, { label: 'LEAVE', ramp: 'red', tap: leave }]);
+  }
+
+  // ------------------------------------------------------------ dragging
+  pick(p) { return this.item.pick(p.x - this.itemAt[0], p.y - this.itemAt[1], this.ai, this.tool === 'man'); }
+
+  /** A finger went down with an ingredient selected. `from` is set when it began on the button. */
+  start(p, from) {
+    const draw = INGREDIENTS[this.tool].act === 'draw';
+    this.drag = { mode: draw ? 'draw' : 'place', p, from, live: !from, seed: newSeed(), stroke: draw ? new Stroke(this.colors.icing) : null };
+    if (!from && draw) this.trace(p);
+  }
+  down(p) {
+    if (this.tool) this.start(p, null);
+    else if (this.turns) this.drag = { mode: 'turn', x: p.x, turn: this.turn };
+  }
+  move(p) {
+    const d = this.drag;
+    if (!d) return;
+    if (d.mode === 'turn') { this.turn = d.turn + (p.x - d.x) / (this.item.scale * ((Math.PI * 2) / ANGLES)); return; }
+    if (!d.live) { // still on the ingredient button: this is only a tap so far
+      const r = d.from;
+      if (p.x >= r.x - 2 && p.x < r.x + r.w + 2 && p.y >= r.y - 2 && p.y < r.y + r.h + 2) return;
+      d.live = true;
+    }
+    if (d.mode === 'draw') this.trace(p);
+    d.p = p;
+  }
+  /** Follow the finger pixel by pixel so fast strokes have no gaps. */
+  trace(p) {
+    const d = this.drag, a = d.tip || p, n = Math.max(1, Math.ceil(Math.hypot(p.x - a.x, p.y - a.y)));
+    for (let i = 1; i <= n; i++) d.stroke.point(this.model.surf, this.pick({ x: a.x + ((p.x - a.x) * i) / n, y: a.y + ((p.y - a.y) * i) / n }));
+    d.tip = p;
+  }
+  up(p) {
+    const d = this.drag;
+    if (!d) return;
+    this.move(p);
+    this.drag = null;
+    if (d.mode === 'turn') { this.turn = this.ai; return; }
+    if (!d.live) return;
+    if (d.mode === 'draw') { if (!d.stroke.empty) this.commit(d.stroke.act); return; }
+    const hit = this.pick(p), { audio } = this.game, act = hit && this.make(hit, d.seed);
+    const crowd = this.tool === 'man' && this.model.data.acts.filter((a) => a.k === 'man').length >= MAX_MEN;
+    if (!act || crowd) {
+      audio.sfx('no');
+      if (crowd) this.game.toast(`${MAX_MEN} IS THE LIMIT`);
+      return;
+    }
+    this.commit(act);
+    audio.sfx(this.tool === 'sugar' ? 'dust' : 'place');
+  }
+  commit(act) { this.model.add(act); this.setButtons(); }
+  cancel() {
+    const d = this.drag;
+    this.drag = null;
+    if (d?.mode === 'turn') this.turn = this.ai;
+    if (d?.mode === 'draw' && !d.stroke.empty) this.commit(d.stroke.act); // keep what was already piped
+  }
+
+  // ------------------------------------------------------------ drawing
+  draw(g, t) {
+    const d = this.drag, type = { house: 'HOUSE', cake: 'CAKE', man: 'COOKIE' }[this.model.data.type];
+    let extra = null, hit = null;
+    if (d?.mode === 'draw' && !d.stroke.empty) extra = this.model.derive(d.stroke.act);
+    if (d?.mode === 'place' && d.live) {
+      hit = this.pick(d.p);
+      const act = hit && this.make(hit, d.seed);
+      if (act) extra = this.model.derive(act); else hit = null;
+    }
+    g.drawImage(this.bg, 0, 0);
+    g.drawImage(this.item.render(this.ai, extra), ...this.itemAt);
+
+    const def = INGREDIENTS[this.tool];
+    const noMen = this.tool === 'man' && this.men && !this.men.length;
+    const how = !def ? (this.turns ? 'DRAG SIDEWAYS TO TURN' : 'DRAG IT ONTO THE COOKIE') : noMen ? 'SAVE ONE FIRST, THEN COME BACK' : this.tool === 'man' ? 'DRAG TO THE SNOW OR ROOF' : this.tool === 'candle' ? 'DRAG TO THE TOP' : `${def.act === 'draw' ? 'DRAW ON' : 'DRAG ONTO'} THE ${type}`;
+    text(g, !def ? (this.turns ? 'ROTATE' : 'PICK A DECORATION') : this.tool === 'fruit' ? FRUITS[this.colors.fruit].name : def.name, this.hint.x, this.hint.y, { align: 'center', color: '#fce048' });
+    text(g, how, this.hint.x, this.hint.y + 10, { align: 'center', color: '#e0ecfc' });
+    if (this.palBox) panel(g, this.palBox.x, this.palBox.y, this.palBox.w, this.palBox.h, 'ui', { lo: 0.6, hi: 1.6 });
+    this.drawButtons(g, t);
+
+    if (d?.mode !== 'place' || !d.live) return;
+    const { x, y } = d.p;
+    if (!hit) {
+      this.pic(g, this.tool, x, y);
+      icon(g, 'cross', x + 13, y - 13, 'white', '#f05048');
+      return;
+    }
+    // Corner marks wide enough to show around a fingertip.
+    const r = Math.max(13, Math.round(this.game.view.F * 0.55)) + (Math.floor(t * 4) & 1);
+    for (const [c, o] of [['#080820', 1], ['#fce048', 0]]) {
+      g.fillStyle = c;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const cx = Math.round(x + sx * r), cy = Math.round(y + sy * r);
+        g.fillRect(sx > 0 ? cx - 4 : cx, cy + o, 5, 1);
+        g.fillRect(cx + o, sy > 0 ? cy - 4 : cy, 1, 5);
+      }
+    }
+  }
+}
+
+return { Decorate };
+})();
+
+// ===== show3d.js
+M['show3d.js'] = (() => {
+// The showcase: real 3D in plain WebGL, rendered at the game's own low resolution. It uses the
+// same meshes, textures, palette and light as the decorating view, so the two always agree.
+const { PALRGBA, RAMPS, LEVELS, LIGHT, HALF, AMBIENT, DITHER, RID } = M['palette.js'];
+const { frame, yawed, MAN } = M['surface.js'];
+const { bake, decoMesh, baseMesh, manMesh, pedestalMesh, DECO_TEX, BASE_TEX, TILED } = M['meshes.js'];
+const { ICING_R } = M['model.js'];
+
+const ATLAS = 1024;
+const v3 = (a) => `vec3(${a.map((n) => n.toFixed(5)).join()})`;
+const VS = `
+attribute vec3 aPos; attribute vec3 aNor; attribute vec2 aUv; attribute vec2 aMat;
+uniform vec4 uFire; uniform float uDim; uniform vec2 uRot; uniform vec4 uCam; uniform vec4 uProj; uniform vec2 uRes;
+varying vec2 vUv; varying float vLev; varying float vRamp;
+vec3 turn(vec3 p) { return vec3(p.x * uRot.x + p.z * uRot.y, p.y, p.z * uRot.x - p.x * uRot.y); }
+void main() {
+  vec3 p = turn(aPos), n = turn(aNor);
+  p.y -= uCam.z;
+  float y = p.y * uCam.x - p.z * uCam.y, z = p.y * uCam.y + p.z * uCam.x - uCam.w;
+  float w = -z;
+  vec2 q = vec2(p.x * uProj.x, y * uProj.y) / w + uProj.zw;
+  q = (floor(q * uRes * 0.5 + 0.5)) / (uRes * 0.5); // vertices snap to whole pixels, PlayStation style
+  gl_Position = vec4(q * w, (w - 1.0) / 29.0 * 2.0 * w - w, w);
+  float d = max(dot(n, ${v3(LIGHT)}), 0.0), h = max(dot(n, ${v3(HALF)}), 0.0);
+  vLev = (${AMBIENT.toFixed(3)} + ${(1 - AMBIENT).toFixed(3)} * d) * 4.7 + aMat.y * pow(h, 14.0);
+  vLev += uFire.w * max(0.0, 1.0 - distance(aPos, uFire.xyz) / 1.5) - uDim; // candle light
+  vUv = aUv; vRamp = aMat.x;
+}`;
+const FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTex; uniform sampler2D uPal;
+varying vec2 vUv; varying float vLev; varying float vRamp;
+float b2(vec2 a) { a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+void main() {
+  vec4 t = texture2D(uTex, vUv);
+  float r = floor(t.r * 255.0 + 0.5);
+  if (r < 0.5) r = floor(vRamp + 0.5);
+  vec2 c = mod(floor(gl_FragCoord.xy), 4.0);
+  float b = b2(c * 0.5) * 0.25 + b2(c) + 0.03125 - 0.5;
+  float l = clamp(floor(vLev + (t.g * 255.0 - 128.0) / 32.0 + 0.5 + b * ${DITHER.toFixed(3)}), 0.0, 5.0);
+  gl_FragColor = vec4(texture2D(uPal, vec2((l + 0.5) / ${LEVELS}.0, (r + 0.5) / ${RAMPS.length + 1}.0)).rgb, 1.0);
+}`;
+const SVS = `
+attribute vec4 aPos;
+uniform vec4 uCam; uniform vec4 uProj;
+void main() {
+  vec3 p = aPos.xyz; p.y -= uCam.z;
+  float y = p.y * uCam.x - p.z * uCam.y, w = uCam.w - p.y * uCam.y - p.z * uCam.x;
+  gl_Position = vec4(vec2(p.x * uProj.x, y * uProj.y) + uProj.zw * w, (w - 1.0) / 29.0 * 2.0 * w - w, w);
+  gl_PointSize = floor(aPos.w * 8.0 / max(w, 2.0) + 0.5);
+}`;
+const SFS = `
+precision mediump float;
+void main() { gl_FragColor = vec4(0.94, 0.97, 1.0, 1.0); }`;
+
+/** Packs textures into one atlas and collects triangles into one vertex list. */
+class Batch {
+  constructor() { this.v = []; this.slots = new Map(); this.px = new Uint8Array(ATLAS * ATLAS * 4); this.x = 0; this.y = 0; this.row = 0; this.place(null); }
+  place(T, tile = 1) {
+    if (this.slots.has(T)) return this.slots.get(T);
+    const tw = T ? T.w * tile : 4, th = T ? T.h : 4;
+    if (this.x + tw > ATLAS) { this.x = 0; this.y += this.row; this.row = 0; }
+    if (this.y + th > ATLAS || tw > ATLAS) return this.slots.get(null); // never expected; falls back to plain color
+    const s = { x: this.x, y: this.y, w: tw, h: th, tile };
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+      const o = ((s.y + y) * ATLAS + s.x + x) * 4, i = T ? y * T.w + (x % T.w) : 0;
+      this.px[o] = T ? T.ramp[i] : 0;
+      this.px[o + 1] = Math.max(0, Math.min(255, Math.round((T ? T.lev[i] : 0) * 32) + 128));
+    }
+    this.x += tw; this.row = Math.max(this.row, th);
+    this.slots.set(T, s);
+    return s;
+  }
+  /** `at` ({yaw, scale, pos}) places whatever is added next somewhere else, for men in a house scene. */
+  vert(p, n, u, v, ramp, gloss) {
+    const A = this.at;
+    if (A) { p = yawed(p, A.yaw).map((c, i) => c * A.scale + A.pos[i]); n = yawed(n, A.yaw); }
+    this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], u, v, ramp, gloss);
+  }
+  mesh(m, F, O) {
+    const { p, n, t, c, x } = m, e = 0.02;
+    const map = (a, b, d) => [F.U[0] * a + F.V[0] * b + F.N[0] * d, F.U[1] * a + F.V[1] * b + F.N[1] * d, F.U[2] * a + F.V[2] * b + F.N[2] * d];
+    for (let i = 0; i < c.length; i++) {
+      const T = x[i] >= BASE_TEX ? m.textures[x[i] - BASE_TEX] : DECO_TEX[x[i]];
+      const s = this.place(T, TILED.has(x[i]) ? 2 : 1);
+      for (let k = 0; k < 3; k++) {
+        const j = i * 9 + k * 3, q = map(p[j], p[j + 1], p[j + 2]), N = map(n[j], n[j + 1], n[j + 2]);
+        const u = Math.min(1, Math.max(0, t[i * 6 + k * 2] / s.tile)), v = Math.min(1, Math.max(0, t[i * 6 + k * 2 + 1]));
+        this.vert([q[0] + O[0], q[1] + O[1], q[2] + O[2]], N, (s.x + e + u * (s.w - 2 * e)) / ATLAS, (s.y + e + v * (s.h - 2 * e)) / ATLAS, c[i], m.gloss);
+      }
+    }
+  }
+  flat(a, b, c, na, nb, nc, ramp, gloss) {
+    const u = 2 / ATLAS;
+    this.vert(a, na, u, u, ramp, gloss); this.vert(b, nb, u, u, ramp, gloss); this.vert(c, nc, u, u, ramp, gloss);
+  }
+}
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+const TUBE = bake(1, 10, (u, v) => [0, Math.min(0, 0.5 - Math.abs(v - 0.5) * 5 + 0.9)]); // darker where icing meets the surface
+
+/** A run of icing beads becomes one half-round tube. */
+function tube(B, run) {
+  if (run.length === 1) { B.mesh(decoMesh('icing', run[0].ramp, 1), frame(run[0].cls, run[0].yaw), run[0].p); return; }
+  const rings = [];
+  const ringAt = (p, o, k, T) => {
+    const N = frame(p.cls, p.yaw).N, s = unit(cross(T, N));
+    const r = (p.alt ? ICING_R : ICING_R * 0.86) * k;
+    rings.push([0, 1, 2, 3, 4].map((i) => {
+      const a = (i / 4) * Math.PI, c = Math.cos(a), h = Math.sin(a), n = [0, 1, 2].map((j) => s[j] * c + N[j] * h);
+      return { n, p: [0, 1, 2].map((j) => p.p[j] + o[j] + s[j] * c * r + N[j] * (h * r - 0.004)) };
+    }));
+  };
+  run.forEach((p, i) => {
+    const T = unit(sub((run[i + 1] || p).p, (run[i - 1] || p).p)), e = T.map((c) => c * ICING_R * 0.75);
+    if (i === 0) ringAt(p, e.map((c) => -c), 0.45, T);
+    ringAt(p, [0, 0, 0], 1, T);
+    if (i === run.length - 1) ringAt(p, e, 0.45, T);
+  });
+  const R = run[0].ramp, s = B.place(TUBE), V = (q, j) => B.vert(q.p, q.n, (s.x + 0.5) / ATLAS, (s.y + 0.05 + (j / 4) * (s.h - 0.1)) / ATLAS, R, 1.6);
+  for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < 4; j++) {
+    const a = rings[i][j], b = rings[i][j + 1], c = rings[i + 1][j + 1], d = rings[i + 1][j];
+    V(a, j); V(b, j + 1); V(c, j + 1);
+    V(a, j); V(c, j + 1); V(d, j);
+  }
+}
+
+function buildBatch(model) {
+  const B = new Batch(), S = model.surf, id = { U: [1, 0, 0], V: [0, 1, 0], N: [0, 0, 1] };
+  B.mesh(baseMesh(S, 56), id, [0, 0, 0]);
+  B.mesh(pedestalMesh(S.floor, S.radius, 40), id, [0, 0, 0]);
+  addPieces(B, model.pieces);
+  for (const p of model.pieces) {
+    if (p.k !== 'man') continue;
+    B.at = { yaw: p.yaw, scale: MAN.scale, pos: p.p };
+    B.mesh(manMesh(56 * MAN.scale, true), id, [0, 0, 0]);
+    addPieces(B, p.design.pieces);
+    B.at = null;
+  }
+  // Flames go last, as three full sets; the showcase draws one set at a time to make them flicker.
+  B.solid = B.v.length / 10;
+  const lit = model.candles;
+  for (let pose = 0; pose < 3; pose++) lit.forEach((p, i) => B.mesh(decoMesh('flame', RID.flame, (pose + i) % 3), frame(p.cls, p.yaw), p.p));
+  B.flames = (B.v.length / 10 - B.solid) / 3;
+  B.fire = lit.length ? [0, 1, 2].map((i) => lit.reduce((a, p) => a + p.p[i], 0) / lit.length + (i === 1 ? 0.5 : 0)) : null;
+  return B;
+}
+function addPieces(B, pieces) {
+  let run = [];
+  const flush = () => { if (run.length) tube(B, run); run = []; };
+  for (const p of pieces) {
+    if (p.k === 'man') continue;
+    if (p.k === 'icing') { if (p.first) flush(); run.push(p); continue; }
+    flush();
+    const F = frame(p.cls, p.yaw);
+    if (p.k === 'speck') {
+      const s = p.big ? 0.0135 : 0.0095, C = (a, b) => [0, 1, 2].map((i) => p.p[i] + (F.U[i] * a + F.V[i] * b) * s);
+      const ramp = p.big ? RID.white : RID.snow;
+      B.flat(C(-1, -1), C(1, -1), C(1, 1), F.N, F.N, F.N, ramp, 1.5);
+      B.flat(C(-1, -1), C(1, 1), C(-1, 1), F.N, F.N, F.N, ramp, 1.5);
+      continue;
+    }
+    if (p.rot) {
+      const c = Math.cos(p.rot), s = Math.sin(p.rot), { U, V } = F;
+      F.U = U.map((q, i) => q * c + V[i] * s); F.V = V.map((q, i) => q * c - U[i] * s);
+    }
+    B.mesh(decoMesh(p.k, p.ramp, 1), F, p.p);
+  }
+  flush();
+}
+
+class Show3D {
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ready = false; });
+    this.canvas.addEventListener('webglcontextrestored', () => { this.init(); if (this.model) this.load(this.model); });
+    this.gl = this.canvas.getContext('webgl', { antialias: false, alpha: true, preserveDrawingBuffer: true });
+    this.flakes = Array.from({ length: 170 }, () => [Math.random(), Math.random(), Math.random(), Math.random()]);
+    this.snow = new Float32Array(this.flakes.length * 4);
+    if (this.gl) this.init();
+  }
+  get ok() { return !!this.gl; }
+
+  init() {
+    const gl = this.gl;
+    const prog = (vs, fs) => {
+      const p = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
+        gl.attachShader(p, s);
+      }
+      gl.linkProgram(p);
+      const u = {};
+      for (const n of ['uFire', 'uDim', 'uRot', 'uCam', 'uProj', 'uRes', 'uTex', 'uPal']) u[n] = gl.getUniformLocation(p, n);
+      const a = {};
+      for (const n of ['aPos', 'aNor', 'aUv', 'aMat']) a[n] = gl.getAttribLocation(p, n);
+      return { p, u, a };
+    };
+    this.main = prog(VS, FS); this.dots = prog(SVS, SFS);
+    this.vbo = gl.createBuffer(); this.sbo = gl.createBuffer();
+    const tex = (w, h, px) => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return t;
+    };
+    this.pal = tex(LEVELS, RAMPS.length + 1, PALRGBA);
+    this.atlas = tex(1, 1, new Uint8Array(4));
+    this.ready = true;
+  }
+
+  load(model) {
+    this.model = model;
+    if (!this.ready) return;
+    const gl = this.gl, B = buildBatch(model);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(B.v), gl.STATIC_DRAW);
+    this.count = B.solid; this.flames = B.flames; this.fire = B.fire;
+    gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS, ATLAS, 0, gl.RGBA, gl.UNSIGNED_BYTE, B.px);
+  }
+
+  /** Frame the item inside `rect` of a w x h view. */
+  fit(w, h, rect) {
+    this.canvas.width = w; this.canvas.height = h;
+    const S = this.model.surf, pitch = { house: 0.3, cake: 0.46, man: 0.18 }[S.type], f = 3.2, ty = S.top * 0.45;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), fx = (f * Math.min(w, h)) / w, fy = (f * Math.min(w, h)) / h;
+    const pts = [];
+    for (const [r, y] of [[S.radius, S.floor], [S.radius, 0], [S.midR, S.midY], [S.topR, S.top + 0.12], ...this.model.tips()]) for (let i = 0; i < 24; i++) pts.push([Math.sin(i * 0.2618) * r, y - ty, Math.cos(i * 0.2618) * r]);
+    const bounds = (d) => {
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (const [x, y, z] of pts) {
+        const W = d - y * sp - z * cp, X = (x * fx) / W, Y = ((y * cp - z * sp) * fy) / W;
+        x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+      }
+      return [x0, x1, y0, y1];
+    };
+    let lo = 4, hi = 26;
+    for (let i = 0; i < 24; i++) {
+      const d = (lo + hi) / 2, b = bounds(d);
+      if (((b[1] - b[0]) * w) / 2 > rect.w || ((b[3] - b[2]) * h) / 2 > rect.h) lo = d; else hi = d;
+    }
+    const b = bounds(hi), cx = ((rect.x + rect.w / 2) / w) * 2 - 1, cy = 1 - ((rect.y + rect.h / 2) / h) * 2;
+    this.cam = [cp, sp, ty, hi];
+    this.proj = [fx, fy, cx - (b[0] + b[1]) / 2, cy - (b[2] + b[3]) / 2];
+  }
+
+  /** Render one frame and return the canvas to copy onto the game screen. */
+  frame(angle, t) {
+    const gl = this.gl;
+    if (!this.ready) return this.canvas;
+    const { width: w, height: h } = this.canvas, bind = (P) => {
+      gl.useProgram(P.p);
+      gl.uniform4fv(P.u.uCam, this.cam); gl.uniform4fv(P.u.uProj, this.proj);
+    };
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const M = this.main;
+    bind(M);
+    gl.uniform2f(M.u.uRot, Math.cos(angle), Math.sin(angle));
+    gl.uniform2f(M.u.uRes, w, h);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.atlas); gl.uniform1i(M.u.uTex, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.pal); gl.uniform1i(M.u.uPal, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    let off = 0;
+    for (const [n, size] of [['aPos', 3], ['aNor', 3], ['aUv', 2], ['aMat', 2]]) {
+      gl.enableVertexAttribArray(M.a[n]);
+      gl.vertexAttribPointer(M.a[n], size, gl.FLOAT, false, 40, off);
+      off += size * 4;
+    }
+    const flick = Math.sin(t * 11) * 0.12 + Math.sin(t * 17.3) * 0.1;
+    gl.uniform4f(M.u.uFire, ...(this.fire || [0, 0, 0]), this.fire ? 1.7 + flick : 0);
+    gl.uniform1f(M.u.uDim, this.fire ? 0.75 : 0); // dusk around a lit cake
+    gl.drawArrays(gl.TRIANGLES, 0, this.count);
+    if (this.flames) { gl.uniform1f(M.u.uDim, 0); gl.drawArrays(gl.TRIANGLES, this.count + (Math.floor(t * 8) % 3) * this.flames, this.flames); }
+    for (const n of ['aPos', 'aNor', 'aUv', 'aMat']) gl.disableVertexAttribArray(M.a[n]);
+
+    this.flakes.forEach((f, i) => {
+      const y = 1 - ((f[1] + t * (0.05 + f[3] * 0.05)) % 1);
+      this.snow.set([(f[0] - 0.5) * 7 + Math.sin(t * 0.8 + f[3] * 20) * 0.2, y * 6 - 1.6, (f[2] - 0.5) * 6 + Math.cos(t * 0.6 + f[3] * 30) * 0.2, 1 + f[3] * 1.1], i * 4);
+    });
+    const D = this.dots;
+    bind(D);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.sbo);
+    gl.bufferData(gl.ARRAY_BUFFER, this.snow, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(D.a.aPos);
+    gl.vertexAttribPointer(D.a.aPos, 4, gl.FLOAT, false, 16, 0);
+    gl.drawArrays(gl.POINTS, 0, this.flakes.length);
+    gl.disableVertexAttribArray(D.a.aPos);
+    return this.canvas;
+  }
+}
+
+return { Show3D };
+})();
+
+// ===== screens/showcase.js
+M['screens/showcase.js'] = (() => {
+const { Screen } = M['ui.js'];
+const { nightScene } = M['gfx.js'];
+const { Model } = M['model.js'];
+const { Show3D } = M['show3d.js'];
+const { ItemView } = M['soft.js'];
+const { ANGLES } = M['surface.js'];
+const { RID } = M['palette.js'];
+const { api } = M['api.js'];
+
+const TAU = Math.PI * 2, SPEED = 0.42; // radians per second
+
+class Showcase extends Screen {
+  /** from: 'decorate' shows the current creation; 'gallery' shows `creation`, view only. */
+  enter({ from, creation }) {
+    this.from = from;
+    this.model = from === 'decorate' ? this.game.screens.decorate.model : new Model(creation);
+    this.show ||= new Show3D();
+    if (this.show.ok) this.show.load(this.model);
+    else { // no WebGL on this device: spin the 2D view instead, candles lit
+      const flames = this.model.candles.map((p) => ({ ...p, k: 'flame', ramp: RID.flame }));
+      this.flat = new ItemView({ surf: this.model.surf, data: this.model.data, pieces: [...this.model.pieces, ...flames], tips: () => this.model.tips() });
+    }
+    this.angle = -0.4; this.last = null; this.drag = null; this.busy = false;
+    this.game.audio.startMusic(this.model.candles.length ? 'birthday' : 'carols');
+  }
+  leave() { this.game.audio.stopMusic(); }
+
+  layout() {
+    const { w, h, F, safe, wide } = this.game.view, L = safe.l + 5, R = w - safe.r - 5, B = h - safe.b - 5, bh = Math.max(F, 28), gap = 5, G = this.game;
+    const list = this.from === 'decorate'
+      ? [{ id: 'save', ramp: 'green', tap: () => G.withSaves(() => this.save()) }, { label: 'KEEP DECORATING', tap: () => G.go('decorate') }, { label: 'TITLE', icon: 'home', tap: () => this.goTitle() }]
+      : [{ label: 'GALLERY', icon: 'back', tap: () => G.withSaves(() => G.go('gallery')) }, { label: 'TITLE', icon: 'home', tap: () => G.go('title') }];
+    let foot = bh;
+    if (wide || list.length < 3) {
+      const bw = Math.min(124, Math.floor((R - L - gap * (list.length - 1)) / list.length)), x0 = (L + R - list.length * bw - (list.length - 1) * gap) / 2;
+      list.forEach((b, i) => Object.assign(b, { x: Math.round(x0 + i * (bw + gap)), y: B - bh, w: bw, h: bh }));
+    } else {
+      const half = Math.floor((R - L - gap) / 2);
+      Object.assign(list[1], { x: L, y: B - 2 * bh - gap, w: R - L, h: bh });
+      Object.assign(list[0], { x: L, y: B - bh, w: half, h: bh });
+      Object.assign(list[2], { x: L + half + gap, y: B - bh, w: R - L - half - gap, h: bh });
+      foot = 2 * bh + gap;
+    }
+    const ms = Math.max(F, 28);
+    this.mute = { x: R - ms, y: safe.t + 5, w: ms, h: ms, tap: () => { G.audio.setMuted(!G.audio.muted); this.labels(); } };
+    this.buttons = [...list, this.mute];
+    this.labels();
+    this.bg = nightScene(w, h, 0.7);
+    const rect = { x: L + w * 0.05, y: safe.t + 14, w: R - L - w * 0.1, h: B - foot - safe.t - 14 - Math.max(16, h * 0.08) };
+    if (this.show.ok) this.show.fit(w, h, rect);
+    else { this.flat.fit(rect.w, rect.h); this.flatAt = [Math.round(rect.x), Math.round(rect.y)]; }
+  }
+  labels() {
+    this.mute.icon = this.game.audio.muted ? 'mute' : 'sound';
+    const s = this.buttons.find((b) => b.id === 'save');
+    if (!s) return;
+    const saved = this.game.saveId && JSON.stringify(this.game.creation) === this.game.savedAs;
+    Object.assign(s, { label: this.busy ? 'SAVING' : saved ? 'SAVED' : 'SAVE', icon: saved ? 'check' : 'disk', off: this.busy || !!saved });
+  }
+
+  async save() {
+    const G = this.game, c = G.creation, body = JSON.stringify(c);
+    this.busy = true; this.labels();
+    let r = G.saveId ? await api.replace(G.saveId, c) : await api.create(c);
+    if (r.status === 404 && G.saveId) r = await api.create(c); // its file was deleted meanwhile
+    this.busy = false;
+    if (G.creation !== c) return; // the player has moved on to something else
+    if (r.ok) { G.saveId = r.id; G.savedAs = body; G.audio.sfx('yay'); G.toast('SAVED TO THE GALLERY!'); }
+    if (G.screen !== this) return;
+    this.labels();
+    if (r.status === 409) G.go('gallery', { replace: true });
+    else if (!r.ok) this.ask(r.status === 400 ? 'THE GAME WAS UPDATED. RESTART IT ON THE COMPUTER, THEN TAP SAVE AGAIN.' : r.status ? 'SORRY, SAVING DID NOT WORK.' : "CAN'T REACH THE GAME SERVER. IS IT STILL RUNNING?", [{ label: 'OK' }]);
+  }
+  goTitle() {
+    if (!this.game.unsaved) return this.game.go('title');
+    this.ask('GO TO THE TITLE WITHOUT SAVING?', [{ label: 'STAY' }, { label: 'LEAVE', ramp: 'red', tap: () => this.game.go('title') }]);
+  }
+
+  down(p) { this.drag = { x: p.x, a: this.angle }; } // a finger can give it a spin too
+  move(p) { if (this.drag) this.angle = this.drag.a + (p.x - this.drag.x) * 0.018; }
+  up() { this.drag = null; }
+  cancel() { this.drag = null; }
+
+  draw(g, t) {
+    const dt = this.last === null ? 0 : Math.min(0.1, t - this.last);
+    this.last = t;
+    if (!this.drag) this.angle += dt * SPEED;
+    this.angle %= TAU;
+    g.drawImage(this.bg, 0, 0);
+    if (this.show.ok) g.drawImage(this.show.frame(this.angle, t), 0, 0);
+    else g.drawImage(this.flat.render(((Math.round((this.angle / TAU) * ANGLES) % ANGLES) + ANGLES) % ANGLES), ...this.flatAt);
+    this.drawButtons(g, t);
+  }
+}
+
+return { Showcase };
+})();
+
+// ===== screens/gallery.js
+M['screens/gallery.js'] = (() => {
+const { Screen } = M['ui.js'];
+const { nightScene, Flakes, text, panel } = M['gfx.js'];
+const { Model } = M['model.js'];
+const { ItemView } = M['soft.js'];
+const { MAX_SAVES, TYPE_NAMES, shelf } = M['defs.js'];
+const { api } = M['api.js'];
+
+class Gallery extends Screen {
+  /** replace: the gallery is full and the player is choosing which save to overwrite. */
+  enter({ replace } = {}) {
+    this.replace = !!replace;
+    if (replace) this.tab = shelf(this.game.creation);
+    this.tab ||= 'main';
+    this.saves = this.all = null; this.error = false;
+    this.thumbs = new Map();
+    this.flakes ||= new Flakes(40);
+    this.load();
+  }
+  async load() {
+    const r = await api.list();
+    if (this.game.screen !== this) return;
+    this.error = !r.ok;
+    this.all = r.saves || [];
+    this.show(this.tab);
+  }
+  /** tab: 'main' for houses and cakes, 'men' for gingerbread men. */
+  show(tab) {
+    this.tab = tab;
+    this.saves = this.all?.filter((s) => shelf(s.creation) === tab) ?? null;
+    this.layout();
+  }
+
+  layout() {
+    const { w, h, F, safe, wide } = this.game.view, L = safe.l + 4, R = w - safe.r - 4, T = safe.t + 3, B = h - safe.b - 4, top = Math.max(F, 26), gap = 4, G = this.game;
+    this.bg = nightScene(w, h, 0.8);
+    this.thumbs.clear();
+    this.title = { x: (L + 34 + R) / 2, y: T + (top - 7) / 2 };
+    // The grid that gives the biggest pictures. One that leaves gaps in its last row has to be clearly better.
+    const max = MAX_SAVES[this.tab], y0 = T + top + 5;
+    let grid = null;
+    for (let cols = 1; cols <= max; cols++) {
+      const rows = Math.ceil(max / cols), cw = Math.floor((R - L - gap * (cols - 1)) / cols), ch = Math.floor((B - y0 - gap * (rows - 1)) / rows);
+      const score = Math.min(cw, ch) * (1 - 0.12 * (cols * rows - max));
+      if (!grid || score > grid.score) grid = { cols, rows, cw, ch, score };
+    }
+    const { cols, rows, cw, ch } = grid, last = max - cols * (rows - 1), inset = Math.round(((cols - last) * (cw + gap)) / 2);
+    this.cells = Array.from({ length: max }, (_, i) => {
+      const row = Math.floor(i / cols);
+      return { x: L + (i % cols) * (cw + gap) + (row === rows - 1 ? inset : 0), y: y0 + row * (ch + gap), w: cw, h: ch };
+    });
+    this.buttons = [{ x: L, y: T, w: 30, h: top, icon: 'back', tap: () => (this.replace ? G.go('showcase', { from: 'decorate' }) : G.go('title')) }];
+    if (!this.replace) {
+      const tw = Math.min(110, Math.floor((R - L - 34 - gap) / 2)), x0 = Math.round(L + 34 + (R - L - 34 - gap - tw * 2) / 2);
+      [['main', 'HOUSE+CAKE'], ['men', 'GINGER MEN']].forEach(([tab, name], i) => {
+        const n = this.all?.filter((s) => shelf(s.creation) === tab).length;
+        this.buttons.push({ x: x0 + i * (tw + gap), y: T, w: tw, h: top, tab, lines: [name, n === undefined ? '' : `${n}/${MAX_SAVES[tab]}`], ramp: this.tab === tab ? 'blue' : 'ui', on: this.tab === tab, tap: () => this.show(tab) });
+      });
+    }
+    const del = Math.max(F, 22);
+    (this.saves || []).slice(0, max).forEach((s, i) => {
+      const c = this.cells[i];
+      if (!this.replace) this.buttons.push({ x: c.x + c.w - del - 2, y: c.y + 2, w: del, h: del, icon: 'trash', ramp: 'red', del: i, tap: () => this.askDelete(s) });
+      this.buttons.push({ ...c, save: i, tap: () => (this.replace ? this.askReplace(s) : G.go('showcase', { from: 'gallery', creation: s.creation })) });
+    });
+  }
+  askDelete(s) {
+    const G = this.game;
+    this.ask(`DELETE THIS ${TYPE_NAMES[s.creation.type]} FOREVER?`, [{ label: 'KEEP' }, {
+      label: 'DELETE', ramp: 'red', tap: async () => {
+        const r = await api.remove(s.id);
+        if (r.ok && G.saveId === s.id) { G.saveId = null; G.savedAs = null; }
+        if (G.screen !== this) return;
+        if (!r.ok) this.ask('SORRY, DELETING DID NOT WORK.', [{ label: 'OK' }]);
+        this.load();
+      },
+    }]);
+  }
+  askReplace(s) {
+    const G = this.game, c = G.creation;
+    this.ask(`REPLACE THIS ${TYPE_NAMES[s.creation.type]}? IT WILL BE GONE.`, [{ label: 'NO' }, {
+      label: 'REPLACE', ramp: 'red', tap: async () => {
+        const body = JSON.stringify(c), r = await api.replace(s.id, c);
+        if (r.ok) { G.saveId = s.id; G.savedAs = body; }
+        if (G.screen !== this) return;
+        if (!r.ok) { this.ask('SORRY, SAVING DID NOT WORK.', [{ label: 'OK' }]); this.load(); return; }
+        G.audio.sfx('yay');
+        G.go('showcase', { from: 'decorate' });
+        G.toast('SAVED TO THE GALLERY!');
+      },
+    }]);
+  }
+  /** Thumbnails are drawn from the saved data itself, one per frame so the screen stays responsive. */
+  thumb(i) {
+    if (!this.thumbs.has(i)) {
+      if (this.made) return null;
+      this.made = true;
+      const s = this.saves[i], c = this.cells[i], v = new ItemView(new Model(s.creation)).fit(c.w - 6, c.h - 6);
+      this.thumbs.set(i, v.render(s.creation.type === 'house' ? 59 : 0));
+    }
+    return this.thumbs.get(i);
+  }
+
+  draw(g, t) {
+    const { w, h } = this.game.view, n = this.saves?.length ?? 0;
+    this.made = false;
+    g.drawImage(this.bg, 0, 0);
+    this.flakes.draw(g, w, h, t);
+    const head = ['GALLERY IS FULL.', 'TAP ONE TO REPLACE'];
+    if (this.replace) head.forEach((s, i) => text(g, s, this.title.x, this.title.y + (i - (head.length - 1) / 2) * 10, { align: 'center', color: '#fce048' }));
+    this.cells.forEach((c, i) => {
+      const full = i < n, down = this.pressed?.save === i && this.inside;
+      panel(g, c.x, c.y, c.w, c.h, full ? 'plum' : 'night', { down, lo: full ? 1.6 : 0.6, hi: full ? 4 : 1.6 });
+      if (full) { const pic = this.thumb(i); if (pic) g.drawImage(pic, c.x + 3, c.y + 3); } else if (this.saves) text(g, 'EMPTY', c.x + c.w / 2, c.y + c.h / 2 - 3, { align: 'center', color: '#34508c' });
+    });
+    if (!this.saves || this.error) text(g, this.error ? "CAN'T OPEN THE SAVES" : 'LOADING', w / 2, h / 2, { align: 'center' });
+    this.drawButtons(g, t, (b) => b.save === undefined);
+  }
+}
+
+return { Gallery };
+})();
+
+// ===== main.js
+M['main.js'] = (() => {
+// Boot, screen scaling, touch input and screen switching.
+const { Audio } = M['audio.js'];
+const { text, textWidth, panel } = M['gfx.js'];
+const { Title } = M['screens/title.js'];
+const { Builder } = M['screens/builder.js'];
+const { Decorate } = M['screens/decorate.js'];
+const { Showcase } = M['screens/showcase.js'];
+const { Gallery } = M['screens/gallery.js'];
+const { api } = M['api.js'];
+
+const canvas = document.getElementById('game'), g = canvas.getContext('2d'), safeEl = document.getElementById('safe');
+let active = null; // the one finger being followed
+
+const game = {
+  audio: new Audio(),
+  // All sizes are in game pixels. F is the smallest comfortable finger target (44 CSS pixels).
+  view: { w: 0, h: 0, F: 24, safe: { l: 0, r: 0, t: 0, b: 0 }, wide: false },
+  creation: null, // the thing being decorated: {type, layers?, acts}
+  saveId: null, // which save file it belongs to, once saved
+  savedAs: null, // its contents when last saved
+  toastMsg: null,
+
+  get unsaved() { return !!this.creation && this.creation.acts.length > 0 && JSON.stringify(this.creation) !== this.savedAs; },
+  begin(creation) { this.creation = creation; this.saveId = null; this.savedAs = null; },
+  toast(msg, secs = 2) { this.toastMsg = { msg, until: performance.now() + secs * 1000 }; },
+  /** Run something that needs the saves, first getting the player's OK to use the folder if needed. */
+  async withSaves(then) {
+    const on = this.screen, here = () => this.screen === on && !on.modal;
+    if (this.asking) return;
+    this.asking = true;
+    try {
+      const st = await api.status();
+      if (!here()) return;
+      if (st === 'ready' || (st === 'allow' && await api.allow())) { if (here()) then(); return; }
+      if (here()) this.askFolder(then, st === 'allow' ? 'THE GAME MAY NOT USE THE SAVES FOLDER YET. CHOOSE IT AGAIN, THEN ALLOW IT.' : 'CHOOSE THE SAVES FOLDER. IT IS IN THE SAME PLACE AS THIS GAME.');
+    } finally { this.asking = false; }
+  },
+  askFolder(then, msg) {
+    const on = this.screen;
+    on.ask(msg, [{ label: 'NOT NOW' }, {
+      label: 'CHOOSE', ramp: 'green', tap: async () => {
+        const r = await api.pick();
+        if (this.screen !== on || on.modal) return;
+        if (r === 'ok') then();
+        else if (r === 'wrong') this.askFolder(then, 'THAT IS A DIFFERENT FOLDER. LOOK FOR THE ONE NAMED SAVES, NEXT TO THIS GAME.');
+      },
+    }]);
+  },
+  go(name, opts = {}) {
+    this.screen?.leave();
+    active = null;
+    this.toastMsg = null;
+    this.screen = this.screens[name];
+    this.screen.pressed = null; this.screen.modal = null;
+    this.screenName = name;
+    this.screen.enter(opts);
+    this.screen.layout();
+  },
+};
+
+/** Use a whole number of device pixels per game pixel, so the short side is about 240 game pixels. */
+function resize() {
+  const cw = window.innerWidth, ch = window.innerHeight, dpr = window.devicePixelRatio || 1;
+  const S = Math.max(1, Math.round((Math.min(cw, ch) * dpr) / 240)), k = dpr / S;
+  // Round up and let the last partial pixel hang off the edge, so every pixel is the same size.
+  const w = Math.max(1, Math.ceil(cw * k - 0.01)), h = Math.max(1, Math.ceil(ch * k - 0.01));
+  const cs = getComputedStyle(safeEl), pad = (s) => Math.ceil((parseFloat(cs[s]) || 0) * k);
+  Object.assign(game.view, {
+    w, h, scale: k, wide: w > h, F: Math.ceil(44 * k),
+    safe: { l: pad('paddingLeft'), r: pad('paddingRight'), t: pad('paddingTop'), b: pad('paddingBottom') },
+  });
+  canvas.width = w; canvas.height = h;
+  canvas.style.width = w / k + 'px'; canvas.style.height = h / k + 'px';
+  g.imageSmoothingEnabled = false;
+  if (active !== null) { active = null; game.screen.pointerCancel(); }
+  if (game.screen) { game.screen.layout(); game.screen.placeModal(); }
+}
+
+const at = (e) => ({ x: e.clientX * game.view.scale, y: e.clientY * game.view.scale });
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (active !== null || e.button > 0) return; // extra fingers are ignored
+  active = e.pointerId;
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+  game.screen.pointerDown(at(e));
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== active) return;
+  const list = e.getCoalescedEvents?.() || [];
+  for (const q of list.length ? list : [e]) game.screen.pointerMove(at(q));
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== active) return;
+  active = null;
+  game.audio.unlock();
+  game.screen.pointerUp(at(e));
+});
+for (const type of ['pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(type, (e) => { if (e.pointerId === active) { active = null; game.screen.pointerCancel(); } });
+}
+// Nothing may scroll, zoom, refresh or pop up a menu while playing.
+for (const type of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'contextmenu', 'dblclick', 'selectstart', 'dragstart', 'wheel']) {
+  document.addEventListener(type, (e) => {
+    if (e.cancelable) e.preventDefault();
+    if (type === 'touchend') game.audio.unlock();
+  }, { passive: false });
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+
+function loop(now) {
+  const v = game.view, m = game.toastMsg;
+  game.screen.render(g, now / 1000);
+  if (m && now > m.until) game.toastMsg = null;
+  else if (m) {
+    const w = textWidth(m.msg) + 20, y = Math.round(v.h * 0.3);
+    panel(g, (v.w - w) / 2, y, w, 22, 'green');
+    text(g, m.msg, v.w / 2, y + 8, { align: 'center' });
+  }
+  requestAnimationFrame(loop);
+}
+
+game.screens = { title: new Title(game), builder: new Builder(game), decorate: new Decorate(game), showcase: new Showcase(game), gallery: new Gallery(game) };
+window.frosted = game; // for poking around in the console; test/touch.js reads it too
+resize();
+game.go('title');
+requestAnimationFrame(loop);
+
+return {  };
+})();
+</script>
+</body>
+</html>
